@@ -2,7 +2,7 @@
 
 # Minhas Finanças
 
-App Android de controle financeiro pessoal. Funciona offline e guarda tudo só no celular.
+App Android de controle financeiro pessoal. Funciona offline e sincroniza com um banco no Supabase.
 
 ## 📲 Baixar o APK
 
@@ -13,8 +13,8 @@ Cada `push` na `main` gera um APK novo em **Releases**, que instala por cima do 
 ## 💻 Versão para computador + sincronização
 
 - O mesmo app roda no navegador: o arquivo `index.html` (anexado em cada Release, ou gerado com `npm run build:web` em `dist-web/`) é o site completo num arquivo só. Basta publicar no Netlify.
-- **Banco de dados grátis no Google Planilhas**: o script `google-apps-script/Code.gs` guarda os dados numa planilha sua. Celular e computador sincronizam com ela automaticamente (ao abrir, ao voltar para o app, após cada alteração e a cada minuto no computador). Funciona offline: as alterações são juntadas item por item quando a internet volta.
-- Configuração: veja as instruções no topo do `Code.gs`. Depois, em cada aparelho: **Mais > Ajustes > Conectar planilha do Google**. No segundo aparelho, use o código **MF1:** copiado do primeiro.
+- **Banco de dados no Supabase**: rode `supabase/schema.sql` no SQL Editor e preencha `src/config.js` com a URL do projeto e a chave *publishable* (nunca a *secret*). Celular e computador sincronizam ao abrir, ao voltar para o app, após cada alteração e a cada minuto. Funciona offline: as alterações são juntadas item por item quando a internet volta. O banco guarda uma cópia diária dos últimos 30 dias em `financas.backups`.
+- Em cada aparelho: **Mais > Ajustes > Conectar à nuvem**. No segundo, use o código **MF2:** copiado do primeiro. Quem usava a planilha do Google é migrado sozinho ao abrir a versão nova (ou colando o código **MF1:** antigo).
 
 ## Funcionalidades
 

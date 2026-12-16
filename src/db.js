@@ -119,7 +119,7 @@ class DB {
     this.listeners.forEach((fn) => fn());
     if (changed) this.localListeners.forEach((fn) => fn());
   }
-  /** parte dos dados que vai para a planilha */
+  /** parte dos dados que vai para a nuvem */
   syncDoc() {
     const o = { budgets: this.d.budgets, budgetsU: this.d.budgetsU || 0, deleted: this.d.deleted || {} };
     for (const c of SYNC_COLLS) o[c] = this.d[c];
@@ -128,7 +128,7 @@ class DB {
   get pristine() {
     return !this.d.meta?.touched;
   }
-  /** aplica os dados vindos da planilha (sem disparar nova sincronização) */
+  /** aplica os dados vindos da nuvem (sem disparar nova sincronização) */
   async applySync(doc) {
     for (const c of SYNC_COLLS) this.d[c] = doc[c] || [];
     this.d.budgets = doc.budgets || {};

@@ -10,7 +10,7 @@ import { donut, bars, progress } from './charts.js';
 import { txForm, payDialog, cardForm, debtForm, accountForm, categoryForm, goalForm, goalMoveForm, budgetForm, valeForm, VALES, excluirLancamento } from './forms.js';
 import { analyze, chartAcumulado } from './analysis.js';
 import { exportReport, saveFile } from './report.js';
-import { configured, syncNow, scheduleSync, status as syncStatus, onStatus, testConnection, configCode, parseConfigCode, randomKey } from './sync.js';
+import { configured, syncNow, scheduleSync, status as syncStatus, onStatus, migrating, migrate, createCloud, connectCode, configCode } from './sync.js';
 import { native, initNative, afterChange, notifStatus, askNotif, testNotif, exactAlarmSettings } from './native.js';
 import { setupLock, checkLock, lockNow, lockEnabled, lockLabel, showShade, onResume } from './lock.js';
 
@@ -96,51 +96,41 @@ function syncStatusText() {
 
 function connectPanel(onDone) {
   const p = fullPanel('form-panel connect-panel');
-  const key = db.s.sync?.key || randomKey();
   p.el.innerHTML = `<div class="panel">
-    <header class="panel-head"><button class="icon-btn" data-x>${icon('close')}</button><h2 class="grow">Conectar planilha</h2></header>
+    <header class="panel-head"><button class="icon-btn" data-x>${icon('close')}</button><h2 class="grow">Salvar na nuvem</h2></header>
     <form class="panel-body form">
-      <div class="info-box"><b>Já conectou em outro aparelho?</b><br><span class="small">Cole aqui o código que aparece lá (começa com <b>MF1:</b>). Ele já traz o link e a chave.</span>
-        <textarea class="input" name="code" rows="2" placeholder="MF1:..."></textarea></div>
-      <p class="center muted small">— ou preencha manualmente —</p>
-      <label class="fld"><span>Link do App da Web (termina em /exec)</span><input class="input" name="url" value="${esc(db.s.sync?.url || '')}" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off"></label>
-      <label class="fld"><span>Chave de sincronização</span><input class="input" name="key" value="${esc(key)}" autocomplete="off"></label>
-      <p class="muted small">A chave protege seus dados. Na primeira conexão ela fica registrada na planilha. Use a mesma chave em todos os aparelhos (o código MF1 já leva ela).</p>
+      <div class="info-box"><b>Já usa em outro aparelho?</b><br><span class="small">Nele, abra Mais > Ajustes > Copiar código e cole aqui (começa com <b>MF2:</b>, ou <b>MF1:</b> se ainda usa a planilha do Google; os dados dela são trazidos junto).</span>
+        <textarea class="input" name="code" rows="3" placeholder="MF2:..." autocomplete="off"></textarea></div>
+      <button class="btn primary block big-btn" type="submit">Conectar com o código</button>
+      <p class="center muted small">— é o primeiro aparelho? —</p>
+      <button class="btn block big-btn" type="button" data-new>Criar banco novo com os dados daqui</button>
       <div class="connect-err expense small"></div>
-      <button class="btn primary block big-btn" type="submit">Conectar</button>
+      <p class="muted small">O código é a chave dos seus dados: quem tiver ele consegue ver e alterar tudo. Guarde uma cópia em lugar seguro.</p>
     </form></div>`;
-  p.el.addEventListener('click', (e) => {
-    if (e.target.closest('[data-x]')) p.close();
-  });
   const form = p.el.querySelector('form');
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const f = Object.fromEntries(new FormData(form));
-    const err = p.el.querySelector('.connect-err');
+  const err = p.el.querySelector('.connect-err');
+  const run = async (fn) => {
+    const btns = form.querySelectorAll('button');
     err.textContent = '';
-    let url = f.url.trim(), k = f.key.trim();
+    btns.forEach((b) => (b.disabled = true));
     try {
-      if (f.code.trim()) ({ url, key: k } = parseConfigCode(f.code));
-      if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)) throw new Error('O link precisa ser do Google Apps Script (script.google.com/.../exec).');
-      if (k.length < 8) throw new Error('A chave precisa ter pelo menos 8 caracteres.');
-      const btn = form.querySelector('[type=submit]');
-      btn.disabled = true;
-      btn.textContent = 'Conectando...';
-      try {
-        const r = await testConnection(url, k);
-        db.d.settings.sync = { url, key: k, enabled: true, sheet: r.sheet, sheetUrl: r.url };
-        await db.save();
-        p.close();
-        toast(r.hasData ? 'Conectado! Baixando os dados da planilha...' : 'Conectado! Enviando seus dados para a planilha...');
-        await syncNow();
-        onDone?.();
-      } finally {
-        btn.disabled = false;
-        btn.textContent = 'Conectar';
-      }
+      await fn();
+      p.close();
+      (await syncNow()) ? toast('Conectado! Seus dados estão na nuvem ✓') : toast('Erro: ' + syncStatus.error);
+      onDone?.();
     } catch (ex) {
       err.textContent = ex.message;
+    } finally {
+      btns.forEach((b) => (b.disabled = false));
     }
+  };
+  p.el.addEventListener('click', (e) => {
+    if (e.target.closest('[data-x]')) p.close();
+    if (e.target.closest('[data-new]')) run(createCloud);
+  });
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    run(() => connectCode(form.code.value));
   });
 }
 
@@ -622,15 +612,15 @@ async function openSettings() {
     const s = db.s;
     const sc = s.sync || {};
     return `
-    <h2 class="section">Sincronização (Google Planilhas)</h2>
+    <h2 class="section">Sincronização na nuvem (Supabase)</h2>
     ${configured() ? `
       <div class="set-row"><span class="grow" data-sync-status>${syncStatusText()}</span></div>
-      ${sc.sheet ? `<div class="set-row small"><span class="grow muted">Planilha: <b>${esc(sc.sheet)}</b></span>${sc.sheetUrl ? `<a class="link small" href="${esc(sc.sheetUrl)}" target="_blank" rel="noopener">abrir</a>` : ''}</div>` : ''}
       <button class="set-btn" data-s="sync-now">🔄 Sincronizar agora</button>
-      <button class="set-btn" data-s="sync-code">📋 Copiar código para outro aparelho</button>
+      ${migrating() ? '<button class="set-btn" data-s="sync-skip">☁️ Mudar para a nuvem sem ler a planilha antiga</button>'
+        : '<button class="set-btn" data-s="sync-code">📋 Copiar código para outro aparelho</button>'}
       <button class="set-btn danger" data-s="sync-off">Desconectar deste aparelho</button>`
-    : `<p class="muted small">Conecte uma planilha do Google para usar o app no celular e no computador ao mesmo tempo, com os mesmos dados. É grátis.</p>
-      <button class="set-btn" data-s="sync-connect">☁️ Conectar planilha do Google</button>`}
+    : `<p class="muted small">Salve seus dados na nuvem para usar o app no celular e no computador ao mesmo tempo, com os mesmos dados.</p>
+      <button class="set-btn" data-s="sync-connect">☁️ Conectar à nuvem</button>`}
 
     <h2 class="section">Notificações de vencimento</h2>
     <div class="set-row"><span class="grow">Status</span><b class="${P.ok ? 'income' : 'expense'}">${P.label}</b></div>
@@ -654,7 +644,7 @@ async function openSettings() {
     <div class="seg full">${[['system', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([v, l]) => `<button class="${s.theme === v ? 'on' : ''}" data-theme="${v}">${l}</button>`).join('')}</div>
 
     <h2 class="section">Backup</h2>
-    <p class="muted small">Os dados ficam só neste celular. Se desinstalar o app, eles somem: faça backup de vez em quando.</p>
+    <p class="muted small">${configured() ? 'Seus dados também estão na nuvem. Mesmo assim, vale guardar um backup de vez em quando.' : 'Os dados ficam só neste aparelho. Se desinstalar o app ou limpar o navegador, eles somem: faça backup de vez em quando.'}</p>
     <button class="set-btn" data-s="export">${icon('download', 18)} Exportar backup</button>
     <label class="set-btn">${icon('upload', 18)} Importar backup<input type="file" hidden accept=".json,application/json,text/plain" data-import></label>
     <button class="set-btn danger" data-s="reset">${icon('trash', 18)} Apagar todos os dados</button>
@@ -667,11 +657,20 @@ async function openSettings() {
       if (!b) return;
       switch (b.dataset.s) {
         case 'sync-connect': connectPanel(draw); break;
-        case 'sync-now': (await syncNow()) ? toast('Sincronizado ✓') : toast('Não foi possível sincronizar'); break;
-        case 'sync-code': copyText(configCode(), 'Código copiado! Cole no outro aparelho em Ajustes > Conectar planilha.'); break;
+        case 'sync-now': (await syncNow()) ? toast('Sincronizado ✓') : toast('Não foi possível sincronizar'); draw(); break;
+        case 'sync-code': copyText(configCode(), 'Código copiado! Cole no outro aparelho em Ajustes > Conectar à nuvem.'); break;
+        case 'sync-skip':
+          if (await confirmDialog('Mudar sem a planilha?', 'Vão para a nuvem só os dados que já estão neste aparelho. O que existir apenas na planilha não será trazido.', 'Mudar', false)) {
+            try {
+              await migrate(undefined, { skipSheet: true });
+              (await syncNow()) ? toast('Sincronizado ✓') : toast('Não foi possível sincronizar');
+            } catch (ex) { toast(ex.message); }
+            draw();
+          }
+          break;
         case 'sync-off':
-          if (await confirmDialog('Desconectar?', 'Os dados continuam neste aparelho e na planilha, mas param de sincronizar aqui.', 'Desconectar', false)) {
-            db.d.settings.sync = { ...(db.s.sync || {}), enabled: false, url: '', key: '' };
+          if (await confirmDialog('Desconectar?', 'Os dados continuam neste aparelho e na nuvem, mas param de sincronizar aqui. Para voltar, você vai precisar do código.', 'Desconectar', false)) {
+            db.d.settings.sync = { enabled: false };
             await db.save();
             draw();
           }
@@ -687,7 +686,7 @@ async function openSettings() {
           break;
         }
         case 'reset':
-          if (await confirmDialog('Apagar tudo?', 'Todos os lançamentos, cartões, empréstimos e metas serão apagados' + (configured() ? ' em TODOS os aparelhos sincronizados e na planilha' : '') + '. Faça um backup antes.', 'Apagar tudo')) {
+          if (await confirmDialog('Apagar tudo?', 'Todos os lançamentos, cartões, empréstimos e metas serão apagados' + (configured() ? ' em TODOS os aparelhos sincronizados e na nuvem' : '') + '. Faça um backup antes.', 'Apagar tudo')) {
             db.reset();
             toast('Dados apagados');
           }
