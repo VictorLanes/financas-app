@@ -3,4 +3,7 @@
     <string name="w_balance_desc">Saldo atual e receitas/despesas do mês</string>
     <string name="w_dues_desc">Boletos, faturas e parcelas que vão vencer</string>
     <string name="w_quick_desc">Atalho para lançar uma despesa ou receita</string>
+    <string name="w_budget_desc">Quanto já gastou dos orçamentos do mês</string>
+    <string name="w_today_desc">Quanto ainda dá para gastar hoje sem estourar o mês</string>
+    <string name="w_card_desc">Fatura atual e limite disponível dos cartões</string>
 </resources>

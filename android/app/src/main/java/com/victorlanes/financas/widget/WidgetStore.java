@@ -21,12 +21,27 @@ public class WidgetStore {
         public boolean incoming;
     }
 
+    public static class Card {
+        public String name, due;
+        public double total, avail, limit;
+        public int color;
+    }
+
     public static class Data {
         public boolean ok;
         public boolean hide;
         public double balance, income, expense;
         public String month = "";
         public final List<Item> items = new ArrayList<>();
+        // orçamento
+        public double budLimit, budSpent;
+        public final List<String> budTop = new ArrayList<>();
+        public final List<Integer> budPct = new ArrayList<>();
+        // gastar hoje
+        public double porDia, gastoHoje, resta;
+        public boolean temRenda;
+        // cartões
+        public final List<Card> cards = new ArrayList<>();
     }
 
     private static final NumberFormat BRL = NumberFormat.getCurrencyInstance(new Locale("pt", "BR"));
@@ -57,6 +72,35 @@ public class WidgetStore {
                 it.due = o.optString("d");
                 it.incoming = "in".equals(o.optString("dir"));
                 d.items.add(it);
+            }
+            JSONObject b = j.optJSONObject("budget");
+            if (b != null) {
+                d.budLimit = b.optDouble("limit", 0);
+                d.budSpent = b.optDouble("spent", 0);
+                JSONArray t = b.optJSONArray("top");
+                if (t != null) for (int i = 0; i < t.length(); i++) {
+                    d.budTop.add(t.getJSONObject(i).optString("n"));
+                    d.budPct.add(t.getJSONObject(i).optInt("p"));
+                }
+            }
+            JSONObject h = j.optJSONObject("hoje");
+            if (h != null) {
+                d.porDia = h.optDouble("porDia", 0);
+                d.gastoHoje = h.optDouble("gasto", 0);
+                d.resta = h.optDouble("resta", 0);
+                d.temRenda = h.optBoolean("temRenda");
+            }
+            JSONArray cs = j.optJSONArray("cards");
+            if (cs != null) for (int i = 0; i < cs.length(); i++) {
+                JSONObject o = cs.getJSONObject(i);
+                Card k = new Card();
+                k.name = o.optString("n");
+                k.due = o.optString("due");
+                k.total = o.optDouble("total", 0);
+                k.avail = o.optDouble("avail", 0);
+                k.limit = o.optDouble("limit", 0);
+                try { k.color = android.graphics.Color.parseColor(o.optString("color", "#7c3aed")); } catch (Exception e) { k.color = 0xFF7C3AED; }
+                d.cards.add(k);
             }
         } catch (Exception e) {
             Log.e("FinWidget", "erro ao ler", e);

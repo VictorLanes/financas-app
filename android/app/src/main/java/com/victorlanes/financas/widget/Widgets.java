@@ -20,6 +20,12 @@ public class Widgets {
             DuesWidget.updateWidgets(c, m, dues);
             m.notifyAppWidgetViewDataChanged(dues, R.id.widget_list);
         }
+        int[] bud = m.getAppWidgetIds(new ComponentName(c, BudgetWidget.class));
+        if (bud.length > 0) BudgetWidget.updateWidgets(c, m, bud);
+        int[] hoje = m.getAppWidgetIds(new ComponentName(c, TodayWidget.class));
+        if (hoje.length > 0) TodayWidget.updateWidgets(c, m, hoje);
+        int[] cc = m.getAppWidgetIds(new ComponentName(c, CardWidget.class));
+        if (cc.length > 0) CardWidget.updateWidgets(c, m, cc);
         int[] quick = m.getAppWidgetIds(new ComponentName(c, QuickAddWidget.class));
         if (quick.length > 0) QuickAddWidget.updateWidgets(c, m, quick);
     }

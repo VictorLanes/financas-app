@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_root"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_bg"
+    android:orientation="vertical" android:padding="14dp">
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="📊 Orçamento do mês" android:textColor="@color/widget_muted" android:textSize="12sp" android:textStyle="bold" />
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:id="@+id/bud_value" android:maxLines="1" android:text="R$ 0,00" android:textColor="@color/widget_text" android:textSize="22sp" android:textStyle="bold" />
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:id="@+id/bud_sub" android:maxLines="1" android:textColor="@color/widget_muted" android:textSize="11sp" />
+    <ProgressBar android:id="@+id/bud_prog" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="8dp"
+        android:layout_marginTop="6dp" android:layout_marginBottom="2dp" android:max="100" android:progress="0" android:progressDrawable="@drawable/widget_prog" />
+    <LinearLayout android:id="@+id/bud_r1" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="4dp">
+        <TextView android:id="@+id/bud_n1" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:maxLines="1" android:ellipsize="end" android:textColor="@color/widget_text" android:textSize="12sp" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:id="@+id/bud_p1" android:textSize="12sp" android:textStyle="bold" android:textColor="@color/widget_muted" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/bud_r2" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="4dp">
+        <TextView android:id="@+id/bud_n2" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:maxLines="1" android:ellipsize="end" android:textColor="@color/widget_text" android:textSize="12sp" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:id="@+id/bud_p2" android:textSize="12sp" android:textStyle="bold" android:textColor="@color/widget_muted" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/bud_r3" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="4dp">
+        <TextView android:id="@+id/bud_n3" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:maxLines="1" android:ellipsize="end" android:textColor="@color/widget_text" android:textSize="12sp" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:id="@+id/bud_p3" android:textSize="12sp" android:textStyle="bold" android:textColor="@color/widget_muted" />
+    </LinearLayout>
+</LinearLayout>

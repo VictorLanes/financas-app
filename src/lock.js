@@ -4,17 +4,19 @@
  * só os pontinhos são atualizados (sem redesenhar a tela) e o PIN confere sozinho
  * ao completar os dígitos.
  */
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import { db } from './db.js';
 import { esc } from './fmt.js';
 import { toast, actionSheet } from './ui.js';
 
 const native = Capacitor.isNativePlatform();
+const Biometria = registerPlugin('Biometria');
 const LETRAS = ['', '', 'ABC', 'DEF', 'GHI', 'JKL', 'MNO', 'PQRS', 'TUV', 'WXYZ'];
 const DIAS = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const ICON_LOCK = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10.5" width="16" height="10.5" rx="2.5"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></svg>';
+const ICON_DIGITAL = '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 11v3a8 8 0 0 1-1.2 4.2"/><path d="M8.5 7.2A5 5 0 0 1 17 11v1.5a12 12 0 0 1-.6 3.7"/><path d="M5.5 10a6.5 6.5 0 0 1 1.4-4M19.8 14.5c.1-1 .2-2 .2-3a8 8 0 0 0-11.5-7.2"/><path d="M7 11a5 5 0 0 0 0 0v1a14 14 0 0 1-1.6 6.4"/><path d="M14.5 13.5a17 17 0 0 1-1.6 6.7"/><path d="M9.5 15.5A10 10 0 0 1 8.2 20"/></svg>';
 const ICON_BACK = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 5H9l-7 7 7 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/><path d="M17 9l-5 6M12 9l5 6"/></svg>';
 
 const tick = () => native && Haptics.impact({ style: ImpactStyle.Light }).catch(() => {});
@@ -30,6 +32,16 @@ export function lockCfg() {
   return null;
 }
 export const lockEnabled = () => !!lockCfg();
+
+// ------------------------------------------------------------------ digital
+export async function bioAvailable() {
+  if (!native) return false;
+  try { return !!(await Biometria.available()).available; } catch { return false; }
+}
+export const bioOn = () => native && !!db.s.bio && lockEnabled();
+export async function bioAuth(subtitle = 'Toque no sensor para entrar') {
+  try { return !!(await Biometria.authenticate({ title: 'Minhas Finanças', subtitle, cancel: 'Usar ' + (lockCfg()?.type === 'pattern' ? 'desenho' : 'PIN') })).ok; } catch { return false; }
+}
 export function lockLabel() {
   const c = lockCfg();
   if (!c) return 'Desativado';
@@ -49,7 +61,7 @@ const confere = async (v, c = lockCfg()) => !!c && (await hashValue(v, c.salt)) 
  * check(v) => true/false (ou omitido para só capturar o valor).
  * Resolve com o valor digitado/desenhado, ou null se cancelar.
  */
-function lockScreen({ type = 'pin', len = 4, title, sub = '', cancel = true, check = null, clock = false, errMsg = '' }) {
+function lockScreen({ type = 'pin', len = 4, title, sub = '', cancel = true, check = null, clock = false, errMsg = '', bio = null }) {
   return new Promise((resolve) => {
     const el = document.createElement('div');
     el.className = 'lk' + (clock ? ' lk-full' : '');
@@ -66,8 +78,8 @@ function lockScreen({ type = 'pin', len = 4, title, sub = '', cancel = true, che
           : `<div class="lk-pat"><svg class="lk-lines"><polyline points=""/><line x1="0" y1="0" x2="0" y2="0"/></svg>${Array.from({ length: 9 }, (_, i) => `<span class="lk-pt" data-p="${i}"><i></i></span>`).join('')}</div>`}
       </div>
       ${type === 'pin' ? `<div class="lk-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-k="${n}"><b>${n}</b><small>${LETRAS[n]}</small></button>`).join('')}
-        <button class="lk-txt" data-k="c">${cancel ? 'Cancelar' : ''}</button><button data-k="0"><b>0</b><small>&nbsp;</small></button><button class="lk-txt" data-k="b" aria-label="Apagar">${ICON_BACK}</button></div>`
-        : `<div class="lk-foot">${cancel ? '<button class="lk-link" data-k="c">Cancelar</button>' : ''}</div>`}`;
+        ${bio && !cancel ? `<button class="lk-txt lk-bio" data-k="f" aria-label="Usar digital">${ICON_DIGITAL}</button>` : `<button class="lk-txt" data-k="c">${cancel ? 'Cancelar' : ''}</button>`}<button data-k="0"><b>0</b><small>&nbsp;</small></button><button class="lk-txt" data-k="b" aria-label="Apagar">${ICON_BACK}</button></div>`
+        : `<div class="lk-foot">${cancel ? '<button class="lk-link" data-k="c">Cancelar</button>' : ''}${bio ? `<button class="lk-link lk-bio" data-k="f">${ICON_DIGITAL} Usar digital</button>` : ''}</div>`}`;
     document.body.appendChild(el);
     requestAnimationFrame(() => el.classList.add('show'));
 
@@ -82,6 +94,16 @@ function lockScreen({ type = 'pin', len = 4, title, sub = '', cancel = true, che
     const timer = clock ? setInterval(relogio, 5000) : 0;
 
     let busy = false;
+    let pedindo = false;
+    const tentaDigital = async () => {
+      if (!bio || pedindo) return;
+      pedindo = true;
+      const ok = await bio();
+      pedindo = false;
+      if (ok && document.body.contains(el)) { el.classList.add('good'); fechar('bio'); }
+    };
+    if (bio) setTimeout(tentaDigital, 350);
+    el.querySelector('.lk-foot [data-k="f"]')?.addEventListener('click', tentaDigital);
     let falhas = 0;
     let bloqueadoAte = 0;
     const fechar = (v) => {
@@ -127,6 +149,7 @@ function lockScreen({ type = 'pin', len = 4, title, sub = '', cancel = true, che
         if (!b || busy) return;
         e.preventDefault();
         const k = b.dataset.k;
+        if (k === 'f') return tentaDigital();
         if (k === 'c') return cancel && fechar(null);
         if (Date.now() < bloqueadoAte) return;
         tick();
@@ -238,6 +261,7 @@ export async function lockNow() {
     type: c.type, len: c.len || 4, title: 'Minhas Finanças', clock: true, cancel: false,
     sub: c.type === 'pattern' ? 'Desenhe o padrão para entrar' : 'Digite seu PIN',
     check: (v) => confere(v, c),
+    bio: bioOn() ? () => bioAuth() : null,
   });
   locked = false;
 }
@@ -287,7 +311,7 @@ export async function setupLock() {
   });
   if (!escolha) return false;
   if (escolha === 'off') {
-    db.setSettings({ lock: null, pin: null });
+    db.setSettings({ lock: null, pin: null, bio: false });
     toast('Bloqueio desativado');
     return true;
   }

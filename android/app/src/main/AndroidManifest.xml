@@ -47,6 +47,21 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_dues_info" />
         </receiver>
+        <receiver android:name=".widget.BudgetWidget" android:exported="false" android:label="Orçamento do mês">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_budget_info" />
+        </receiver>
+        <receiver android:name=".widget.TodayWidget" android:exported="false" android:label="Quanto posso gastar hoje">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_today_info" />
+        </receiver>
+        <receiver android:name=".widget.CardWidget" android:exported="false" android:label="Fatura do cartão">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_card_info" />
+        </receiver>
         <receiver android:name=".widget.QuickAddWidget" android:exported="false" android:label="Lançar rápido">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

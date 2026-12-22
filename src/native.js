@@ -3,6 +3,7 @@ import { App } from '@capacitor/app';
 import { Preferences } from '@capacitor/preferences';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { db } from './db.js';
+import { analyze } from './analysis.js';
 import { brl, today, ym, monthLabel, addDays, parseD, esc } from './fmt.js';
 import { toast, actionSheet } from './ui.js';
 import { showShade, onResume } from './lock.js';
@@ -127,7 +128,18 @@ export async function writeWidget() {
   const k = ym(today());
   const m = db.monthStats(k);
   const items = db.dues({ until: addDays(today(), 45) }).slice(0, 20).map((d) => ({ t: d.title, a: d.amount, d: d.due, dir: d.dir }));
-  const data = { hide: !!db.s.widgetHide, balance: db.totalBalance(), month: monthLabel(k), income: m.income, expense: m.expense, items, at: Date.now() };
+  // orçamento do mês (só categorias com limite)
+  const bud = db.budgetStatus(k);
+  const budget = { limit: bud.reduce((s, b) => s + b.limit, 0), spent: bud.reduce((s, b) => s + b.spent, 0), top: bud.slice(0, 3).map((b) => ({ n: `${b.cat.icon || ''} ${b.cat.name}`.trim(), p: Math.round(b.pct * 100) })) };
+  // quanto ainda posso gastar hoje
+  const a = analyze(k);
+  const hoje = { porDia: a.porDia, gasto: a.gastoHoje, resta: Math.round((a.porDia - a.gastoHoje) * 100) / 100, temRenda: m.income > 0 };
+  // faturas dos cartões
+  const cards = db.d.cards.filter((c) => !c.archived).slice(0, 3).map((c) => {
+    const inv = db.invoice(c.id, db.currentInvoiceKey(c));
+    return { n: c.name, total: inv.total, due: inv.due, avail: Math.round(((c.limit || 0) - db.cardUsed(c.id)) * 100) / 100, limit: c.limit || 0, color: c.color || '#7c3aed' };
+  });
+  const data = { hide: !!db.s.widgetHide, balance: db.totalBalance(), month: monthLabel(k), income: m.income, expense: m.expense, items, budget, hoje, cards, at: Date.now() };
   await Preferences.set({ key: 'widget_data', value: JSON.stringify(data) });
   if (native) WidgetBridge.refresh().catch(() => {});
 }

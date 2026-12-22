@@ -6,15 +6,16 @@ import logo from '../docs/icon.png';
 import { initMotion, splash } from './motion.js';
 import { actionSheet, confirmDialog, dialog, toast, fullPanel, closeTopOverlay, hasOverlay } from './ui.js';
 import {
-  esc, brl, money, setHidden, isHidden, today, ym, brDate, brShort, monthLabel, shiftMonth, dueLabel, addDays, daysBetween, r2, pct,
+  esc, brl, money, setHidden, isHidden, today, ym, brDate, brShort, monthLabel, shiftMonth, dueLabel, addDays, daysBetween, r2, pct, parseMoney,
 } from './fmt.js';
 import { donut, bars, progress } from './charts.js';
 import { txForm, payDialog, cardForm, debtForm, accountForm, categoryForm, goalForm, goalMoveForm, budgetForm, valeForm, VALES, excluirLancamento } from './forms.js';
 import { analyze, chartAcumulado } from './analysis.js';
+import { calendarHTML, dayList, flowHTML, healthScore, healthHTML, avgByCategory, juntar, simDebt } from './insights.js';
 import { exportReport, saveFile } from './report.js';
 import { configured, syncNow, scheduleSync, status as syncStatus, onStatus, migrating, migrate, createCloud, connectCode, configCode } from './sync.js';
 import { native, initNative, afterChange, notifStatus, askNotif, testNotif, exactAlarmSettings } from './native.js';
-import { setupLock, checkLock, lockNow, lockEnabled, lockLabel, showShade, onResume } from './lock.js';
+import { setupLock, checkLock, lockNow, lockEnabled, lockLabel, showShade, onResume, bioAvailable, bioAuth } from './lock.js';
 
 const $app = document.getElementById('app');
 const st = { tab: 'home', month: ym(today()), txFilter: 'all', txQ: '', dueSide: 'pagar', vale: 'vr' };
@@ -205,6 +206,13 @@ function kpisMes(m) {
   </div>`;
 }
 
+function saudeMini() {
+  const h = healthScore();
+  return `<button class="card-box saude-mini" data-act="open" data-v="saude">
+    <span class="sm-ring" style="--p:${h.nota};--c:${h.cor}"><b>${h.nota}</b></span>
+    <span class="grow"><b>Saúde financeira: <span style="color:${h.cor}">${h.nivel}</span></b><span class="muted small">Toque para ver como melhorar</span></span>${icon('back', 18, 'flip')}</button>`;
+}
+
 function analiseMini() {
   const a = analyze(ym(today()));
   const al = a.alertas.find((x) => x.t === 'ruim') || a.alertas[0];
@@ -250,6 +258,7 @@ function viewHome() {
   ${monthBar(k)}
   ${kpisMes(m)}
   ${analiseMini()}
+  ${saudeMini()}
   ${valeMini()}
   <section class="card-box"><h3>Próximos vencimentos <button class="link small" data-act="go-dues">ver tudo</button></h3>
     ${soon.length ? soon.slice(0, 5).map((d) => dueRow(d)).join('') : '<p class="muted small">Nada vencendo nos próximos 7 dias. 🎉</p>'}</section>
@@ -411,6 +420,10 @@ function viewMore() {
   return `<header class="top"><h1>Mais</h1>${eyeBtn()}</header>
   <div class="menu">
     ${item('analise', '📈', 'Análise do mês', 'Previsão, quanto gastar por dia e alertas')}
+    ${item('calendario', '📅', 'Calendário financeiro', 'O que entra e sai em cada dia')}
+    ${item('fluxo', '🌊', 'Para onde foi meu dinheiro?', 'Do que entrou até cada categoria')}
+    ${item('saude', '💯', 'Saúde financeira', `Nota ${healthScore().nota} de 100`)}
+    ${item('simulador', '🧮', 'Simulador "E se..."', 'Cortar gastos, quitar dívidas, juntar dinheiro')}
     ${item('vale', '🍽️', 'Vale Refeição / Alimentação', db.hasVale() ? ['vr', 'va'].filter((w) => db.valeTxs(w).length).map((w) => `${VALES[w].nome.replace('Vale ', '')}: ${money(db.valeBalance(w))}`).join(' · ') : 'Saldo do mês e gastos do vale')}
     ${item('loans', '🤝', 'Empréstimos', debts.length ? `${debts.length} cadastrado(s) · devo ${money(owe)}` : 'O que você deve ou emprestou')}
     ${item('fin', '🏦', 'Financiamentos', fins.length ? `${fins.length} ativo(s)` : 'Carro, imóvel, parcelas e juros')}
@@ -661,6 +674,7 @@ function openReports() {
 
 async function openSettings() {
   const P = await notifStatus();
+  const temDigital = await bioAvailable();
   simplePanel('settings', 'Ajustes', () => {
     const s = db.s;
     const sc = s.sync || {};
@@ -690,6 +704,7 @@ async function openSettings() {
     <h2 class="section">Bloqueio do app</h2>
     <div class="set-row"><span class="grow">Desbloquear com</span><b class="${lockEnabled() ? 'income' : 'muted'}">${lockLabel()}</b></div>
     <button class="set-btn" data-s="pin">${icon('lock', 18)} ${lockEnabled() ? 'Alterar ou desativar o bloqueio' : 'Ativar bloqueio com PIN ou desenho'}</button>
+    ${lockEnabled() && temDigital ? `<label class="switch-row"><span>☝️ Desbloquear com digital</span><input type="checkbox" data-bio ${s.bio ? 'checked' : ''}></label>` : ''}
     ${lockEnabled() ? `<div class="set-row"><span class="grow">Bloquear depois de sair do app</span><select class="input auto" data-set="lockAfter">${[[0, 'na hora'], [30, 'em 30 segundos'], [60, 'em 1 minuto'], [300, 'em 5 minutos']].map(([v, l]) => `<option value="${v}" ${(s.lockAfter ?? 30) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     <button class="set-btn" data-s="lock-now">${icon('lock', 18)} Bloquear agora</button>` : ''}
 
@@ -752,6 +767,12 @@ async function openSettings() {
       }
     },
   }).el.addEventListener('change', async (e) => {
+    if (e.target.matches('[data-bio]')) {
+      const quer = e.target.checked;
+      if (quer && !(await bioAuth('Confirme sua digital para ativar'))) { e.target.checked = false; return toast('Digital não confirmada'); }
+      db.setSettings({ bio: quer });
+      return toast(quer ? 'Desbloqueio com digital ativado ✓' : 'Digital desativada');
+    }
     if (e.target.dataset.setText) { db.setSettings({ [e.target.dataset.setText]: e.target.value.trim() }); render(); }
     const k = e.target.dataset.set;
     if (k) db.setSettings({ [k]: e.target.type === 'checkbox' ? e.target.checked : +e.target.value });
@@ -1241,8 +1262,111 @@ async function dueDetail(d) {
   }
 }
 
+// ---------------------------- Calendário / fluxo / saúde / simulador ----------------------------
+function openCalendar() {
+  let k = st.month, sel = ym(today()) === k ? today() : null;
+  simplePanel('calendar', 'Calendário', () => {
+    const lista = sel ? dayList(k, sel) : [];
+    const inc = lista.filter((t) => t.type === 'income' && db.isStat(t)).reduce((s, t) => s + t.amount, 0);
+    const exp = lista.filter((t) => t.type === 'expense' && db.isStat(t)).reduce((s, t) => s + t.amount, 0);
+    return `${monthBar(k)}<section class="card-box cal-box">${calendarHTML(k, sel)}</section>
+      ${sel ? `<h2 class="section">${brDate(sel)} · ${['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'][new Date(sel + 'T12:00').getDay()]}</h2>
+        ${lista.length ? `<div class="row small cal-sum">${inc ? `<span class="income">+ ${money(inc)}</span>` : ''}${exp ? `<span class="expense">− ${money(exp)}</span>` : ''}</div><div class="tx-list">${lista.map(txRow).join('')}</div>`
+          : `<p class="muted small center">Nada neste dia.</p><button class="btn ghost block" data-cal-new>${icon('plus', 16)} Lançar neste dia</button>`}` : '<p class="muted small center">Toque em um dia para ver os lançamentos.</p>'}`;
+  }, {
+    onClick: (e, draw) => {
+      const tx = e.target.closest('[data-tx]');
+      if (tx) return txDetail(tx.dataset.tx);
+      const d = e.target.closest('[data-cal-day]');
+      if (d) { sel = sel === d.dataset.calDay ? null : d.dataset.calDay; return draw(); }
+      const a = e.target.closest('[data-act]')?.dataset.act;
+      if (a === 'm-prev') { k = shiftMonth(k, -1); sel = null; draw(); }
+      if (a === 'm-next') { k = shiftMonth(k, 1); sel = null; draw(); }
+      if (a === 'm-today') { k = ym(today()); sel = today(); draw(); }
+      if (e.target.closest('[data-cal-new]')) txForm({ date: sel });
+    },
+  });
+}
+
+function openFlow() {
+  let k = st.month;
+  simplePanel('flow', 'Para onde foi meu dinheiro?', () => `${monthBar(k)}${flowHTML(k)}`, {
+    onClick: (e, draw) => {
+      const a = e.target.closest('[data-act]')?.dataset.act;
+      if (a === 'm-prev') { k = shiftMonth(k, -1); draw(); }
+      if (a === 'm-next') { k = shiftMonth(k, 1); draw(); }
+      if (a === 'm-today') { k = ym(today()); draw(); }
+    },
+  });
+}
+
+function openHealth() {
+  const p = simplePanel('health', 'Saúde financeira', healthHTML);
+  contar(p.el.querySelector('[data-count]'));
+}
+/** número que sobe de 0 até o valor */
+function contar(el) {
+  if (!el || calmo.matches) return;
+  const fim = +el.dataset.count, t0 = performance.now();
+  const passo = (t) => { const q = Math.min(1, (t - t0) / 900); el.textContent = Math.round(fim * (1 - Math.pow(1 - q, 3))); if (q < 1) requestAnimationFrame(passo); };
+  requestAnimationFrame(passo);
+}
+
+function openSimulator() {
+  let modo = 'cortar';
+  const cats = avgByCategory();
+  const dividas = db.d.debts.filter((x) => x.kind !== 'emprestei').map((x) => ({ x, s: simDebt(x.id) })).filter((d) => d.s);
+  const val = (el, n) => el.querySelector(`[name=${n}]`);
+  const calc = (el) => {
+    const out = el.querySelector('.sim-out');
+    if (!out) return;
+    const taxa = (parseMoney(val(el, 'taxa')?.value || '0') || 0) / 100;
+    if (modo === 'cortar') {
+      const c = cats.find((x) => x.id === val(el, 'cat').value) || { v: cats.reduce((s, x) => s + x.v, 0) };
+      const pc = +val(el, 'pc').value / 100;
+      el.querySelector('.pc-lbl').textContent = Math.round(pc * 100) + '%';
+      const mes = r2(c.v * pc);
+      out.innerHTML = `<div class="sim-big"><small>Você economiza por mês</small><b class="income">${money(mes)}</b><span class="muted small">gastando ${money(c.v - mes)} em vez de ${money(c.v)}</span></div>
+        <div class="kpis"><div class="kpi"><small>Em 6 meses</small><b>${money(juntar(mes, 6, taxa))}</b></div><div class="kpi"><small>Em 1 ano</small><b>${money(juntar(mes, 12, taxa))}</b></div><div class="kpi"><small>Em 5 anos</small><b>${money(juntar(mes, 60, taxa))}</b></div></div>
+        ${taxa ? `<p class="muted small">Guardando a economia com rendimento de ${(taxa * 100).toFixed(2).replace('.', ',')}% ao mês.</p>` : ''}`;
+    } else if (modo === 'quitar') {
+      const d = dividas.find((x) => x.x.id === val(el, 'div')?.value);
+      if (!d) { out.innerHTML = '<div class="empty small">Cadastre um empréstimo ou financiamento em Mais para simular.</div>'; return; }
+      const s = d.s;
+      out.innerHTML = `<div class="sim-big"><small>Quitando hoje você economiza</small><b class="income">${money(s.economia)}</b><span class="muted small">de juros futuros</span></div>
+        <div class="kpis"><div class="kpi"><small>Pagar hoje</small><b>${money(s.saldo)}</b></div><div class="kpi"><small>Pagar até o fim</small><b>${money(s.restante)}</b></div><div class="kpi"><small>Parcelas restantes</small><b>${s.parcelas}</b></div></div>
+        <p class="muted small">${s.economia > 0 ? `E você libera ${money(s.parcela)} por mês no orçamento.` : 'Este empréstimo não tem juros: quitar antes não gera desconto.'} O valor exato de quitação é o que o banco informar.</p>`;
+    } else {
+      const mensal = parseMoney(val(el, 'mensal').value || '0');
+      const meses = Math.max(1, +val(el, 'meses').value || 1);
+      const total = juntar(mensal, meses, taxa);
+      out.innerHTML = `<div class="sim-big"><small>Em ${meses} meses você terá</small><b class="income">${money(total)}</b><span class="muted small">${money(mensal * meses)} guardados${taxa ? ` + ${money(total - mensal * meses)} de rendimento` : ''}</span></div>`;
+    }
+  };
+  const p = simplePanel('simulator', 'Simulador "E se..."', () => `
+    <div class="seg full">${[['cortar', '✂️ Cortar gastos'], ['quitar', '🤝 Quitar dívida'], ['juntar', '🐷 Juntar']].map(([v, l]) => `<button class="${modo === v ? 'on' : ''}" data-modo="${v}">${l}</button>`).join('')}</div>
+    <section class="card-box form sim-form">
+      ${modo === 'cortar' ? `<label class="fld"><span>E se eu gastasse menos com...</span><select class="input" name="cat"><option value="">Todas as despesas</option>${cats.map((c) => `<option value="${c.id}">${c.cat.icon} ${esc(c.cat.name)} (média ${brl(c.v)}/mês)</option>`).join('')}</select></label>
+        <label class="fld"><span>Cortando <b class="pc-lbl">30%</b></span><input type="range" name="pc" min="5" max="100" step="5" value="30"></label>` : ''}
+      ${modo === 'quitar' ? (dividas.length ? `<label class="fld"><span>E se eu quitasse hoje...</span><select class="input" name="div">${dividas.map((d) => `<option value="${d.x.id}">${esc(d.s.nome)}</option>`).join('')}</select></label>` : '') : ''}
+      ${modo === 'juntar' ? `<label class="fld"><span>E se eu guardasse por mês</span><div class="money-in"><span>R$</span><input name="mensal" inputmode="decimal" value="200,00"></div></label>
+        <label class="fld"><span>Durante quantos meses?</span><input class="input" name="meses" type="number" min="1" max="600" value="12"></label>` : ''}
+      ${modo !== 'quitar' ? `<label class="fld"><span>Rendimento ao mês (opcional)</span><div class="money-in"><input name="taxa" inputmode="decimal" value="0" style="text-align:right"><span>%</span></div></label>` : ''}
+    </section>
+    <div class="sim-out"></div>
+    <p class="muted small center">Simulação aproximada, só para ter uma ideia.</p>`, {
+    onClick: (e, draw) => {
+      const m = e.target.closest('[data-modo]');
+      if (m) { modo = m.dataset.modo; draw(); calc(p.el); }
+    },
+  });
+  p.el.addEventListener('input', () => calc(p.el));
+  p.el.addEventListener('change', () => calc(p.el));
+  calc(p.el);
+}
+
 function openMore(v) {
-  ({ analise: () => openAnalysis(), vale: () => openVale(), loans: () => openDebts(false), fin: () => openDebts(true), budgets: openBudgets, goals: openGoals, accounts: openAccounts, categories: openCategories, reports: openReports, settings: openSettings })[v]?.();
+  ({ calendario: openCalendar, fluxo: openFlow, saude: openHealth, simulador: openSimulator, analise: () => openAnalysis(), vale: () => openVale(), loans: () => openDebts(false), fin: () => openDebts(true), budgets: openBudgets, goals: openGoals, accounts: openAccounts, categories: openCategories, reports: openReports, settings: openSettings })[v]?.();
 }
 
 $app.addEventListener('click', async (e) => {
@@ -1293,6 +1417,9 @@ export function handleLink(url) {
   if (action === 'novo') { st.tab = 'home'; render(); return fab(); }
   if (action === 'despesa') { render(); return txForm({ type: 'expense' }); }
   if (action === 'contas') { st.tab = 'dues'; st.dueSide = 'pagar'; return render(); }
+  if (action === 'cartoes') { st.tab = 'cards'; return render(); }
+  if (action === 'orcamentos') { st.tab = 'more'; render(); return openBudgets(); }
+  if (action === 'analise') { st.tab = 'home'; render(); return openAnalysis(); }
   st.tab = 'home';
   render();
 }
