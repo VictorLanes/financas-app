@@ -536,3 +536,56 @@ select.input {
 .vale-hero { background: linear-gradient(135deg, #ea580c, #b45309); }
 .vale-mini .vale-chip { background: var(--surface-2); border-radius: 12px; padding: 6px 10px; font-size: 13px; }
 .panel-body .chips { overflow-x: auto; flex-wrap: nowrap; }
+
+/* =================== 2027: vidro + animações =================== */
+/* menu do celular: barra de vidro flutuante embaixo */
+@media (max-width: 899px) {
+  .bottom-nav { left: 12px; right: 12px; bottom: calc(var(--sab) + 10px); height: var(--nav-h); padding: 6px; border: 0; border-radius: 26px; gap: 2px;
+    background: linear-gradient(135deg, rgba(255,255,255,.62), rgba(255,255,255,.28));
+    backdrop-filter: blur(20px) saturate(180%); -webkit-backdrop-filter: blur(20px) saturate(180%);
+    box-shadow: inset 0 1px 1px rgba(255,255,255,.9), inset 0 -1px 1px rgba(255,255,255,.3), 0 0 0 1px rgba(255,255,255,.5), 0 12px 32px rgba(76,29,149,.20); }
+  [data-theme='dark'] .bottom-nav { background: linear-gradient(135deg, rgba(40,34,58,.72), rgba(40,34,58,.42));
+    box-shadow: inset 0 1px 1px rgba(255,255,255,.18), 0 0 0 1px rgba(255,255,255,.08), 0 12px 32px rgba(0,0,0,.5); }
+  .nav-btn { border-radius: 20px; z-index: 1; }
+  .fab { bottom: calc(var(--nav-h) + var(--sab) + 26px); }
+  .screen { padding-bottom: calc(var(--nav-h) + var(--sab) + 100px); }
+}
+/* destaque que desliza entre as abas */
+.bottom-nav { isolation: isolate; }
+.nav-ind { position: absolute; z-index: 0; top: 6px; bottom: 6px; left: 0; width: var(--w, 0); transform: translateX(var(--x, 0));
+  border-radius: 20px; pointer-events: none;
+  background: linear-gradient(180deg, rgba(255,255,255,.95), rgba(255,255,255,.55));
+  box-shadow: inset 0 1px 0 #fff, inset 0 -2px 6px rgba(124,58,237,.10), 0 4px 14px rgba(76,29,149,.18);
+  transition: transform .45s cubic-bezier(.34,1.4,.5,1), width .45s cubic-bezier(.34,1.4,.5,1); }
+.nav-ind.no-anim { transition: none; }
+[data-theme='dark'] .nav-ind { background: linear-gradient(180deg, rgba(167,139,250,.45), rgba(167,139,250,.18)); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 4px 14px rgba(0,0,0,.35); }
+.nav-btn { position: relative; z-index: 1; transition: color .3s, transform .15s; }
+.nav-btn.on, .nav-btn.on:hover { background: transparent !important; box-shadow: none !important; }
+.nav-btn.on svg { animation: pop .45s cubic-bezier(.34,1.6,.5,1); }
+[data-theme='dark'] .nav-btn.on { color: #fff; }
+@media (min-width: 900px) { .nav-ind { border-radius: 999px; } }
+/* troca de aba: conteúdo entra subindo, um bloco depois do outro */
+.screen.enter > * { animation: subir .5s cubic-bezier(.2,.8,.2,1) both; }
+.screen.enter > *:nth-child(2) { animation-delay: .04s; } .screen.enter > *:nth-child(3) { animation-delay: .08s; }
+.screen.enter > *:nth-child(4) { animation-delay: .12s; } .screen.enter > *:nth-child(5) { animation-delay: .16s; }
+.screen.enter > *:nth-child(6) { animation-delay: .2s; } .screen.enter > *:nth-child(n+7) { animation-delay: .24s; }
+@keyframes subir { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes pop { 0% { transform: scale(.7); } 60% { transform: scale(1.15); } 100% { transform: scale(1); } }
+/* brilho que passa no cartão de saldo */
+.hero-card { position: relative; overflow: hidden; }
+.hero-card::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(110deg, transparent 35%, rgba(255,255,255,.18) 50%, transparent 65%); transform: translateX(-100%); }
+.screen.enter .hero-card::after { animation: brilho 1.2s .25s ease-out; }
+@keyframes brilho { to { transform: translateX(100%); } }
+/* toque nos cartões */
+.kpi, .card-box, .tx-row, .set-btn, .menu-item, .debt-card, .fab { transition: transform .15s, filter .2s, box-shadow .2s; }
+.fab:active { transform: scale(.92); }
+.fab svg { transition: transform .3s cubic-bezier(.34,1.6,.5,1); }
+.fab:hover svg { transform: rotate(90deg); }
+/* saudação clicável */
+.greet-btn { font: inherit; color: inherit; padding: 0; text-align: left; cursor: pointer; }
+.greet-logo { cursor: pointer; }
+.desk-brand { color: var(--text); cursor: pointer; border-radius: 14px; transition: transform .15s; }
+.desk-brand:active { transform: scale(.97); }
+.desk-brand:hover b { color: var(--primary); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

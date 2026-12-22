@@ -29,17 +29,57 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 
+let lastTab = null;
+const calmo = matchMedia('(prefers-reduced-motion: reduce)');
 function render() {
   setHidden(!!db.s.hideValues);
   const keepY = window.scrollY;
+  // posição antiga do destaque do menu, para ele deslizar até a aba nova
+  const oldInd = $app.querySelector('.nav-ind');
+  const from = oldInd ? { x: oldInd.style.getPropertyValue('--x'), w: oldInd.style.getPropertyValue('--w') } : null;
+  const trocouAba = lastTab !== st.tab;
+  lastTab = st.tab;
   const v = { home: viewHome, txs: viewTxs, dues: viewDues, cards: viewCards, more: viewMore }[st.tab]();
-  $app.innerHTML = `<div class="screen">${v}</div>
-  <div class="desk-brand"><img src="${logo}" alt=""><b data-greet>${saudacao()}</b></div>
+  $app.innerHTML = `<div class="screen${trocouAba ? ' enter' : ''}">${v}</div>
+  <button class="desk-brand" data-act="go-home" aria-label="Ir para o início"><img src="${logo}" alt=""><b data-greet>${saudacao()}</b></button>
   <button class="fab" data-act="fab" aria-label="Novo lançamento">${icon('plus', 28)}</button>
   <nav class="bottom-nav">
-    ${nav('home', 'home', 'Início')}${nav('txs', 'list', 'Lançamentos')}${nav('dues', 'bill', 'Contas', db.dues({ until: today() }).filter((d) => d.dir === 'out').length)}${nav('cards', 'card', 'Cartões')}${nav('more', 'more', 'Mais')}
+    <span class="nav-ind" aria-hidden="true"></span>${nav('home', 'home', 'Início')}${nav('txs', 'list', 'Lançamentos')}${nav('dues', 'bill', 'Contas', db.dues({ until: today() }).filter((d) => d.dir === 'out').length)}${nav('cards', 'card', 'Cartões')}${nav('more', 'more', 'Mais')}
   </nav>`;
   window.scrollTo(0, keepY);
+  moveInd(from);
+  if (trocouAba && st.tab === 'home') contarSaldo();
+}
+
+/** coloca o destaque de vidro sob a aba ativa, deslizando a partir da posição antiga */
+function moveInd(from) {
+  const ind = $app.querySelector('.nav-ind'), on = $app.querySelector('.nav-btn.on');
+  if (!ind || !on) return;
+  const set = (x, w) => { ind.style.setProperty('--x', x); ind.style.setProperty('--w', w); };
+  const alvo = () => [on.offsetLeft + 'px', on.offsetWidth + 'px'];
+  if (from && from.w && !calmo.matches) {
+    ind.classList.add('no-anim');
+    set(from.x, from.w);
+    void ind.offsetWidth;
+    ind.classList.remove('no-anim');
+    requestAnimationFrame(() => set(...alvo()));
+  } else set(...alvo());
+}
+addEventListener('resize', () => moveInd(null));
+
+/** o saldo do Início "sobe" até o valor ao abrir a aba */
+function contarSaldo() {
+  const el = $app.querySelector('.hero-val');
+  if (!el || isHidden() || calmo.matches) return;
+  const fim = db.totalBalance();
+  if (!fim) return;
+  const t0 = performance.now(), dur = 700;
+  const passo = (t) => {
+    const p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+    el.textContent = money(fim * e);
+    if (p < 1 && el.isConnected) requestAnimationFrame(passo);
+  };
+  requestAnimationFrame(passo);
 }
 /** "Bom dia, Victor" conforme a hora */
 function saudacao() {
@@ -194,7 +234,7 @@ function viewHome() {
   const budgets = db.budgetStatus(k).slice(0, 3);
   const hoje = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
   return `
-  <header class="top"><div class="greet-row"><img class="greet-logo" src="${logo}" alt=""><div><div class="muted small">${hoje}</div><h1><span class="only-mobile" data-greet>${saudacao()}</span><span class="only-desk">Visão geral</span></h1></div></div>
+  <header class="top"><div class="greet-row"><img class="greet-logo" data-act="go-home" src="${logo}" alt=""><div><div class="muted small">${hoje}</div><h1><button class="only-mobile greet-btn" data-act="go-home" data-greet>${saudacao()}</button><span class="only-desk">Visão geral</span></h1></div></div>
     <div class="row"><span class="sync-chip">${syncChip()}</span>${eyeBtn()}${reportBtn('home')}</div></header>
   <div class="hero-card">
     <span class="small">Saldo atual</span>
@@ -1214,6 +1254,7 @@ $app.addEventListener('click', async (e) => {
     case 'm-next': st.month = shiftMonth(st.month, 1); render(); break;
     case 'm-today': st.month = ym(today()); render(); break;
     case 'eye': db.setSettings({ hideValues: !db.s.hideValues }); break;
+    case 'go-home': st.tab = 'home'; window.scrollTo({ top: 0, behavior: calmo.matches ? 'auto' : 'smooth' }); render(); break;
     case 'go-dues': st.tab = 'dues'; st.dueSide = 'pagar'; render(); break;
     case 'new-bill': txForm({ type: st.dueSide === 'pagar' ? 'expense' : 'income', bill: true }); break;
     case 'new-card': cardForm(); break;
