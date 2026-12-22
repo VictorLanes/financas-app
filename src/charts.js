@@ -5,14 +5,14 @@ export function donut(items, total, { size = 150, center = '' } = {}) {
   if (!total) return '<p class="muted small center">Sem dados no período.</p>';
   const r = 54, c = 2 * Math.PI * r;
   let off = 0;
-  const arcs = items.slice(0, 8).map((it) => {
+  const arcs = items.slice(0, 8).map((it, i) => {
     const len = (it.v / total) * c;
-    const s = `<circle r="${r}" cx="70" cy="70" fill="none" stroke="${it.cat.color}" stroke-width="22" stroke-dasharray="${len} ${c - len}" stroke-dashoffset="${-off}" transform="rotate(-90 70 70)"/>`;
+    const s = `<circle class="arc" style="--i:${i}" r="${r}" cx="70" cy="70" fill="none" stroke="${it.cat.color}" stroke-width="22" stroke-dasharray="${len} ${c - len}" stroke-dashoffset="${-off}" transform="rotate(-90 70 70)"/>`;
     off += len;
     return s;
   });
   const rest = items.slice(8).reduce((s, x) => s + x.v, 0);
-  if (rest > 0) arcs.push(`<circle r="${r}" cx="70" cy="70" fill="none" stroke="#cbd5e1" stroke-width="22" stroke-dasharray="${(rest / total) * c} ${c}" stroke-dashoffset="${-off}" transform="rotate(-90 70 70)"/>`);
+  if (rest > 0) arcs.push(`<circle class="arc" style="--i:8" r="${r}" cx="70" cy="70" fill="none" stroke="#cbd5e1" stroke-width="22" stroke-dasharray="${(rest / total) * c} ${c}" stroke-dashoffset="${-off}" transform="rotate(-90 70 70)"/>`);
   return `<div class="donut-wrap">
     <svg viewBox="0 0 140 140" width="${size}" height="${size}">${arcs.join('')}
       <text x="70" y="66" text-anchor="middle" class="donut-t1">Total</text>
@@ -30,8 +30,8 @@ export function bars(months) {
     const x = i * group + gap / 2;
     const hi = (m.income / max) * H, he = (m.expense / max) * H;
     const lbl = m.k.slice(5, 7) + '/' + m.k.slice(2, 4);
-    return `<rect x="${x}" y="${H - hi}" width="${bw}" height="${hi}" rx="3" fill="#22c55e"/>
-      <rect x="${x + bw + 3}" y="${H - he}" width="${bw}" height="${he}" rx="3" fill="#f43f5e"/>
+    return `<rect class="bar" style="--i:${i}" x="${x}" y="${H - hi}" width="${bw}" height="${hi}" rx="3" fill="#22c55e"/>
+      <rect class="bar" style="--i:${i}" x="${x + bw + 3}" y="${H - he}" width="${bw}" height="${he}" rx="3" fill="#f43f5e"/>
       <text x="${x + bw + 1.5}" y="${H + 14}" text-anchor="middle" class="bar-lbl">${lbl}</text>`;
   });
   return `<svg viewBox="0 0 ${W} ${H + 18}" class="bars" preserveAspectRatio="xMidYMid meet">${b.join('')}</svg>

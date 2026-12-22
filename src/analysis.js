@@ -153,7 +153,7 @@ export function chartAcumulado(a) {
   const hoje = a.isCur ? `<line x1="${x(a.dayNow)}" x2="${x(a.dayNow)}" y1="${P}" y2="${H - P}" stroke="#94a3b8" stroke-width="1"/>` : '';
   return `<svg viewBox="0 0 ${W} ${H}" class="line-chart" preserveAspectRatio="none">
     ${ideal}${rec}${hoje}
-    ${real ? `<polyline points="${real}" fill="none" stroke="#f43f5e" stroke-width="2.5" stroke-linejoin="round"/>` : ''}
+    ${real ? `<polyline class="draw" pathLength="1" points="${real}" fill="none" stroke="#f43f5e" stroke-width="2.5" stroke-linejoin="round"/>` : ''}
     ${pj ? `<polyline points="${pj}" fill="none" stroke="#f43f5e" stroke-width="2" stroke-dasharray="5 4" opacity=".7"/>` : ''}
   </svg>
   <div class="chart-legend small muted"><span><i style="background:#f43f5e"></i>Gasto acumulado</span>${a.isCur ? '<span><i class="dash" style="border-color:#f43f5e"></i>Previsão</span>' : ''}${a.receitas ? '<span><i class="dash" style="border-color:#22c55e"></i>Receitas</span><span><i class="dot2"></i>Ritmo ideal</span>' : ''}</div>`;

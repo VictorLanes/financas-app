@@ -3,6 +3,7 @@ import { SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { db } from './db.js';
 import { icon } from './icons.js';
 import logo from '../docs/icon.png';
+import { initMotion, splash } from './motion.js';
 import { actionSheet, confirmDialog, dialog, toast, fullPanel, closeTopOverlay, hasOverlay } from './ui.js';
 import {
   esc, brl, money, setHidden, isHidden, today, ym, brDate, brShort, monthLabel, shiftMonth, dueLabel, addDays, daysBetween, r2, pct,
@@ -21,10 +22,12 @@ const st = { tab: 'home', month: ym(today()), txFilter: 'all', txQ: '', dueSide:
 // ======================================================================
 // Render
 // ======================================================================
+const ACCENTS = [['roxo', 'Roxo', '#7c3aed'], ['vermelho', 'Vermelho', '#dc2626'], ['vinho', 'Vinho', '#9f1239'], ['verde', 'Verde', '#16a34a'], ['rosa', 'Rosa', '#db2777']];
 function applyTheme() {
   const t = db.s.theme;
   const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.documentElement.dataset.accent = ACCENTS.some((a) => a[0] === db.s.accent) ? db.s.accent : 'roxo';
   if (native) SystemBars.setStyle({ style: dark ? SystemBarsStyle.Dark : SystemBarsStyle.Light }).catch(() => {});
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
@@ -104,12 +107,13 @@ function txRow(t) {
   const title = t.desc || (isT ? 'Transferência' : c?.name || 'Lançamento');
   const sign = t.type === 'income' ? '+' : isT ? '' : '−';
   const pend = !t.paid && !t.cardId && !isT && !t.wallet;
-  return `<button class="tx-row" data-tx="${t.id}">
+  const podePagar = !isT && !t.cardId && !t.wallet && !t.kind;
+  return `<div class="swipe" data-sw="${t.id}" data-pay="${podePagar ? 1 : 0}"><span class="sw-bg sw-pay">${t.paid ? '↺ Pendente' : t.type === 'income' ? '✓ Recebido' : '✓ Pago'}</span><span class="sw-bg sw-del">Excluir 🗑</span><button class="tx-row" data-tx="${t.id}">
     <span class="tx-ic" style="--c:${color}">${ic}</span>
     <span class="grow tx-main"><b>${esc(title)}</b>
       <span class="muted small">${esc([c && !isT && t.desc ? c.name : '', where, t.inst ? `${t.inst.n}/${t.inst.total}` : ''].filter(Boolean).join(' · '))}</span></span>
     <span class="tx-val ${t.type}">${sign} ${money(t.amount)}${pend ? `<span class="pend">${t.type === 'income' ? 'a receber' : 'pendente'}</span>` : ''}</span>
-  </button>`;
+  </button></div>`;
 }
 
 function dueRow(d, withBtn = true) {
@@ -331,7 +335,8 @@ function cardVisual(c) {
   const inv = db.invoice(c.id, db.currentInvoiceKey(c));
   const avail = r2((c.limit || 0) - used);
   return `<button class="cc" data-card="${c.id}" style="--cc:${c.color}">
-    <div class="row"><b class="cc-name">${esc(c.name)}</b><span class="grow"></span>${icon('card', 22)}</div>
+    <div class="row"><b class="cc-name">${esc(c.name)}</b><span class="grow"></span><span class="cc-nfc">)))</span></div>
+    <span class="cc-chip"></span>
     <div class="cc-inv"><span class="small">Fatura atual (${inv.status})</span><b>${money(inv.total)}</b><span class="small">fecha ${brShort(inv.close)} · vence ${brShort(inv.due)}</span></div>
     ${c.limit ? `${progress(used / c.limit, '#fff')}<div class="row small"><span class="grow">Disponível ${money(avail)}</span><span>Limite ${money(c.limit)}</span></div>` : ''}
   </button>`;
@@ -690,7 +695,9 @@ async function openSettings() {
 
     <h2 class="section">Aparência</h2>
     <label class="set-row"><span class="grow">Seu nome (na saudação)</span><input class="input auto" data-set-text="userName" value="${esc(s.userName ?? 'Victor')}" maxlength="30" style="width:160px"></label>
-    <div class="seg full">${[['system', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([v, l]) => `<button class="${s.theme === v ? 'on' : ''}" data-theme="${v}">${l}</button>`).join('')}</div>
+    <div class="set-row"><span class="grow">Cor do tema</span></div>
+    <div class="accent-row">${ACCENTS.map(([k, l, c]) => `<button class="acc-dot ${(db.s.accent || 'roxo') === k ? 'on' : ''}" data-accent="${k}" style="--c:${c}" aria-label="${l}"><span></span><small>${l}</small></button>`).join('')}</div>
+    <div class="seg full">${[['system', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([v, l]) => `<button class="${s.theme === v ? 'on' : ''}" data-tema="${v}">${l}</button>`).join('')}</div>
 
     <h2 class="section">Backup</h2>
     <p class="muted small">${configured() ? 'Seus dados também estão na nuvem. Mesmo assim, vale guardar um backup de vez em quando.' : 'Os dados ficam só neste aparelho. Se desinstalar o app ou limpar o navegador, eles somem: faça backup de vez em quando.'}</p>
@@ -700,8 +707,10 @@ async function openSettings() {
     <p class="muted small center">Minhas Finanças v1.0</p>`;
   }, {
     onClick: async (e, draw) => {
-      const th = e.target.closest('[data-theme]');
-      if (th) { db.setSettings({ theme: th.dataset.theme }); applyTheme(); draw(); }
+      const ac = e.target.closest('button[data-accent]');
+      if (ac) { db.setSettings({ accent: ac.dataset.accent }); applyTheme(); draw(); }
+      const th = e.target.closest('button[data-tema]');
+      if (th) { db.setSettings({ theme: th.dataset.tema }); applyTheme(); draw(); }
       const b = e.target.closest('[data-s]');
       if (!b) return;
       switch (b.dataset.s) {
@@ -1301,11 +1310,14 @@ db.on(() => {
 db.onLocal(() => scheduleSync());
 
 (async function init() {
+  const fechaSplash = splash(logo);
+  initMotion();
   await db.load();
   applyTheme();
   // a tela de bloqueio entra antes do conteúdo (nada aparece por trás)
   const bloqueio = checkLock();
   render();
+  fechaSplash();
   await bloqueio;
   initNative(handleLink);
   afterChange();
