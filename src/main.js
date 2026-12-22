@@ -2,6 +2,7 @@ import { App } from '@capacitor/app';
 import { SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { db } from './db.js';
 import { icon } from './icons.js';
+import logo from '../docs/icon.png';
 import { actionSheet, confirmDialog, dialog, toast, fullPanel, closeTopOverlay, hasOverlay } from './ui.js';
 import {
   esc, brl, money, setHidden, isHidden, today, ym, brDate, brShort, monthLabel, shiftMonth, dueLabel, addDays, daysBetween, r2, pct,
@@ -33,11 +34,18 @@ function render() {
   const keepY = window.scrollY;
   const v = { home: viewHome, txs: viewTxs, dues: viewDues, cards: viewCards, more: viewMore }[st.tab]();
   $app.innerHTML = `<div class="screen">${v}</div>
+  <div class="desk-brand"><img src="${logo}" alt=""><b data-greet>${saudacao()}</b></div>
   <button class="fab" data-act="fab" aria-label="Novo lançamento">${icon('plus', 28)}</button>
   <nav class="bottom-nav">
     ${nav('home', 'home', 'Início')}${nav('txs', 'list', 'Lançamentos')}${nav('dues', 'bill', 'Contas', db.dues({ until: today() }).filter((d) => d.dir === 'out').length)}${nav('cards', 'card', 'Cartões')}${nav('more', 'more', 'Mais')}
   </nav>`;
   window.scrollTo(0, keepY);
+}
+/** "Bom dia, Victor" conforme a hora */
+function saudacao() {
+  const h = new Date().getHours();
+  const nome = (db.s.userName ?? 'Victor').trim();
+  return (h < 5 ? 'Boa noite' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite') + (nome ? ', ' + esc(nome) : '');
 }
 const nav = (id, ic, label, badge = 0) => `<button class="nav-btn ${st.tab === id ? 'on' : ''}" data-tab="${id}">${icon(ic, 22)}${badge ? `<span class="badge">${badge}</span>` : ''}<span>${label}</span></button>`;
 
@@ -184,9 +192,9 @@ function viewHome() {
   const soon = db.dues({ from: today(), until: addDays(today(), 7) });
   const byCat = db.byCategory(m.list);
   const budgets = db.budgetStatus(k).slice(0, 3);
-  const h = new Date().getHours();
+  const hoje = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
   return `
-  <header class="top"><div><div class="muted small">${h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'} 👋</div><h1>Minhas Finanças</h1></div>
+  <header class="top"><div class="greet-row"><img class="greet-logo" src="${logo}" alt=""><div><div class="muted small">${hoje}</div><h1><span class="only-mobile" data-greet>${saudacao()}</span><span class="only-desk">Visão geral</span></h1></div></div>
     <div class="row"><span class="sync-chip">${syncChip()}</span>${eyeBtn()}${reportBtn('home')}</div></header>
   <div class="hero-card">
     <span class="small">Saldo atual</span>
@@ -641,6 +649,7 @@ async function openSettings() {
     <button class="set-btn" data-s="lock-now">${icon('lock', 18)} Bloquear agora</button>` : ''}
 
     <h2 class="section">Aparência</h2>
+    <label class="set-row"><span class="grow">Seu nome (na saudação)</span><input class="input auto" data-set-text="userName" value="${esc(s.userName ?? 'Victor')}" maxlength="30" style="width:160px"></label>
     <div class="seg full">${[['system', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([v, l]) => `<button class="${s.theme === v ? 'on' : ''}" data-theme="${v}">${l}</button>`).join('')}</div>
 
     <h2 class="section">Backup</h2>
@@ -694,6 +703,7 @@ async function openSettings() {
       }
     },
   }).el.addEventListener('change', async (e) => {
+    if (e.target.dataset.setText) { db.setSettings({ [e.target.dataset.setText]: e.target.value.trim() }); render(); }
     const k = e.target.dataset.set;
     if (k) db.setSettings({ [k]: e.target.type === 'checkbox' ? e.target.checked : +e.target.value });
     if (e.target.matches('[data-import]') && e.target.files[0]) {
@@ -1271,6 +1281,7 @@ db.onLocal(() => scheduleSync());
     }
   });
   setInterval(() => {
+    document.querySelectorAll('[data-greet]').forEach((el) => (el.innerHTML = saudacao()));
     if (document.visibilityState === 'visible') syncNow();
   }, 60000);
 })();

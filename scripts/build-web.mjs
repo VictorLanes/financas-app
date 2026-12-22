@@ -5,7 +5,7 @@
 import { build } from 'esbuild';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 
-const r = await build({ entryPoints: ['src/main.js'], bundle: true, format: 'esm', target: 'chrome100', minify: true, write: false, legalComments: 'none' });
+const r = await build({ entryPoints: ['src/main.js'], bundle: true, loader: { '.png': 'dataurl' }, format: 'esm', target: 'chrome100', minify: true, write: false, legalComments: 'none' });
 let js = r.outputFiles[0].text.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--');
 const css = readFileSync('www/css/app.css', 'utf8');
 const icon = readFileSync('docs/icon.png').toString('base64');

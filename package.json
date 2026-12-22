@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Minhas Finanças — controle financeiro pessoal para Android",
   "scripts": {
-    "build": "esbuild src/main.js --bundle --format=esm --target=chrome100 --minify --sourcemap --outfile=www/js/app.js",
+    "build": "esbuild src/main.js --bundle --loader:.png=dataurl --format=esm --target=chrome100 --minify --sourcemap --outfile=www/js/app.js",
     "sync": "npm run build && cap sync android",
     "build:web": "node scripts/build-web.mjs"
   },
