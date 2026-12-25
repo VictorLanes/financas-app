@@ -614,7 +614,7 @@ select.input {
 .sw-pay { background: #16a34a; justify-content: flex-start; }
 .sw-del { background: #e11d48; justify-content: flex-end; }
 .swipe.dragging[data-dir='pay'] .sw-pay, .swipe.dragging[data-dir='del'] .sw-del { display: flex; }
-.swipe[data-pay='0'] .sw-pay { background: var(--surface-2); color: transparent; }
+.swipe[data-podepagar='0'] .sw-pay { background: var(--surface-2); color: transparent; }
 .sw-bg { opacity: .65; transition: opacity .2s; }
 .swipe.armed .sw-bg { opacity: 1; }
 .swipe.armed .sw-pay, .swipe.armed .sw-del { letter-spacing: .02em; }
@@ -739,3 +739,59 @@ select.input {
 .lk-pad .lk-bio { opacity: 1; }
 .lk-bio svg { animation: respira 2.2s ease-in-out infinite; }
 .lk-foot .lk-bio { display: inline-flex; align-items: center; gap: 8px; }
+
+/* ---------- favoritos ---------- */
+.fav-strip { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 10px; margin: 2px -2px 4px; scrollbar-width: none; scroll-snap-type: x proximity; }
+.fav-strip::-webkit-scrollbar { display: none; }
+.fav-chip { flex: none; display: flex; align-items: center; gap: 9px; padding: 9px 14px 9px 9px; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow);
+  scroll-snap-align: start; position: relative; overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: transform .15s; }
+.fav-chip:active { transform: scale(.94); }
+.fav-ic { width: 38px; height: 38px; flex: none; border-radius: 12px; display: grid; place-items: center; font-size: 20px; background: color-mix(in srgb, var(--c) 16%, var(--surface)); }
+.fav-txt { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2; }
+.fav-txt b { font-size: 13.5px; white-space: nowrap; max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
+.fav-txt small { font-size: 12px; color: var(--muted); font-weight: 600; }
+.fav-chip.income .fav-txt small { color: var(--green); }
+.fav-chip.add { padding: 9px 16px; color: var(--primary); background: color-mix(in srgb, var(--primary) 10%, var(--surface)); }
+.fav-chip.fired::after { content: '✓'; position: absolute; inset: 0; display: grid; place-items: center; font-size: 26px; font-weight: 800; color: #fff;
+  background: var(--green); animation: favOk .9s ease forwards; }
+@keyframes favOk { 0% { opacity: 0; transform: scale(.6); } 25% { opacity: 1; transform: scale(1); } 75% { opacity: 1; } 100% { opacity: 0; } }
+.screen.enter .fav-chip { animation: subir .45s cubic-bezier(.2,.8,.2,1) backwards; }
+.fav-hint { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px; margin-bottom: 12px; border-radius: 16px; border: 1.5px dashed color-mix(in srgb, var(--primary) 45%, transparent);
+  color: var(--text); text-align: left; background: color-mix(in srgb, var(--primary) 5%, transparent); }
+.fav-hint .grow { display: flex; flex-direction: column; }
+.fav-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-bottom: 8px; }
+.fav-row-main { display: flex; flex-direction: column; align-items: flex-start; text-align: left; color: var(--text); min-width: 0; }
+.fav-row .icon-btn:disabled { opacity: .25; }
+
+/* ---------- importação ---------- */
+.imp-drop { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 26px 14px; margin: 4px 0 12px; border-radius: 18px; cursor: pointer; text-align: center;
+  border: 2px dashed color-mix(in srgb, var(--primary) 45%, transparent); background: color-mix(in srgb, var(--primary) 6%, transparent); transition: transform .15s, background .2s; }
+.imp-drop:active { transform: scale(.98); }
+.imp-drop-ic { font-size: 34px; }
+.imp-drop.lendo .imp-drop-ic { animation: respira 1s ease-in-out infinite; }
+.imp-colar summary { cursor: pointer; color: var(--primary); font-weight: 600; margin: 8px 0; }
+.imp-colar textarea { margin-bottom: 8px; font-family: ui-monospace, monospace; font-size: 12px; }
+.info-box.err { border-color: var(--danger); color: var(--danger); }
+.imp-sum { margin-top: 8px; align-items: center; }
+.imp-list { display: flex; flex-direction: column; gap: 6px; padding-bottom: 90px; }
+.imp-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); transition: opacity .2s; }
+.imp-row.off { opacity: .45; }
+.imp-chk input { width: 20px; height: 20px; accent-color: var(--primary); }
+.imp-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.imp-desc { border: 0; background: transparent; font: inherit; font-weight: 700; font-size: 14px; color: var(--text); padding: 2px 0; width: 100%; border-bottom: 1px dashed transparent; }
+.imp-desc:focus { outline: none; border-bottom-color: var(--primary); }
+.imp-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.imp-meta input, .imp-meta select { border: 1px solid var(--border); background: var(--surface-2); color: var(--text); border-radius: 8px; padding: 3px 6px; font: inherit; font-size: 12px; max-width: 160px; }
+.imp-tag { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 99px; background: color-mix(in srgb, var(--orange) 18%, transparent); color: var(--orange); }
+.imp-val { flex: none; font-weight: 800; font-size: 14px; padding: 6px 8px; border-radius: 10px; white-space: nowrap; }
+.imp-val.expense { color: var(--danger); } .imp-val.income { color: var(--green); }
+.imp-val:active { background: var(--surface-2); }
+.imp-foot { position: sticky; bottom: 0; display: flex; align-items: center; gap: 8px; padding: 12px; margin: 0 -4px; border-radius: 18px 18px 0 0;
+  background: color-mix(in srgb, var(--surface) 82%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 -6px 20px rgba(0,0,0,.08); }
+.imp-tot { flex: 1; display: flex; flex-direction: column; font-weight: 800; font-size: 13px; }
+.imp-foot .btn { padding: 11px 14px; }
+.fav-grid { display: grid; grid-template-columns: 1fr 84px; gap: 10px; }
+.fav-grid [name=icon] { text-align: center; font-size: 20px; }
+.imp-tot span { white-space: nowrap; }
+.imp-foot .btn { white-space: nowrap; }
+.imp-foot [data-imp-go] { flex: none; }

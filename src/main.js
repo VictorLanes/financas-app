@@ -4,6 +4,8 @@ import { db } from './db.js';
 import { icon } from './icons.js';
 import logo from '../docs/icon.png';
 import { initMotion, splash } from './motion.js';
+import { readFile, parseLines, buildReview, esquecerMemoria, guessCat } from './importer.js';
+import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { actionSheet, confirmDialog, dialog, toast, fullPanel, closeTopOverlay, hasOverlay } from './ui.js';
 import {
   esc, brl, money, setHidden, isHidden, today, ym, brDate, brShort, monthLabel, shiftMonth, dueLabel, addDays, daysBetween, r2, pct, parseMoney,
@@ -109,7 +111,7 @@ function txRow(t) {
   const sign = t.type === 'income' ? '+' : isT ? '' : '−';
   const pend = !t.paid && !t.cardId && !isT && !t.wallet;
   const podePagar = !isT && !t.cardId && !t.wallet && !t.kind;
-  return `<div class="swipe" data-sw="${t.id}" data-pay="${podePagar ? 1 : 0}"><span class="sw-bg sw-pay">${t.paid ? '↺ Pendente' : t.type === 'income' ? '✓ Recebido' : '✓ Pago'}</span><span class="sw-bg sw-del">Excluir 🗑</span><button class="tx-row" data-tx="${t.id}">
+  return `<div class="swipe" data-sw="${t.id}" data-podepagar="${podePagar ? 1 : 0}"><span class="sw-bg sw-pay">${t.paid ? '↺ Pendente' : t.type === 'income' ? '✓ Recebido' : '✓ Pago'}</span><span class="sw-bg sw-del">Excluir 🗑</span><button class="tx-row" data-tx="${t.id}">
     <span class="tx-ic" style="--c:${color}">${ic}</span>
     <span class="grow tx-main"><b>${esc(title)}</b>
       <span class="muted small">${esc([c && !isT && t.desc ? c.name : '', where, t.inst ? `${t.inst.n}/${t.inst.total}` : ''].filter(Boolean).join(' · '))}</span></span>
@@ -254,6 +256,7 @@ function viewHome() {
     <span class="small">Previsto para o fim de ${monthLabel(ym(today())).split(' ')[0].toLowerCase()}: <b>${money(db.forecast(ym(today())))}</b></span>
     <div class="acc-chips">${db.accounts().map((a) => `<span>${a.icon || '🏦'} ${esc(a.name)} <b>${money(db.accountBalance(a.id))}</b></span>`).join('')}</div>
   </div>
+  ${favStrip()}
   ${late.length ? `<button class="alert" data-act="go-dues">⚠️ <span class="grow"><b>${late.length} conta${late.length > 1 ? 's' : ''} vencida${late.length > 1 ? 's' : ''}</b> · ${money(late.reduce((s, x) => s + x.amount, 0))}</span>${icon('back', 18, 'flip')}</button>` : ''}
   ${monthBar(k)}
   ${kpisMes(m)}
@@ -355,7 +358,8 @@ function viewCards() {
   return `<header class="top"><h1>Cartões</h1><div class="row">${eyeBtn()}${cards.length ? reportBtn('cards') : ''}</div></header>
   ${cards.map(cardVisual).join('')}
   <button class="btn ghost block" data-act="new-card">${icon('plus', 18)} Adicionar cartão</button>
-  ${cards.length ? `<button class="btn primary block" data-act="card-buy">${icon('card', 18)} Lançar compra no cartão</button>` : ''}`;
+  ${cards.length ? `<button class="btn primary block" data-act="card-buy">${icon('card', 18)} Lançar compra no cartão</button>
+  <button class="btn ghost block" data-act="open" data-v="importar">📥 Importar fatura (PDF, CSV ou OFX)</button>` : ''}`;
 }
 
 function openCard(cardId, key) {
@@ -420,6 +424,8 @@ function viewMore() {
   return `<header class="top"><h1>Mais</h1>${eyeBtn()}</header>
   <div class="menu">
     ${item('analise', '📈', 'Análise do mês', 'Previsão, quanto gastar por dia e alertas')}
+    ${item('importar', '📥', 'Importar fatura ou extrato', 'PDF, CSV ou OFX do banco: lê datas, valores e descrições')}
+    ${item('favoritos', '⭐', 'Favoritos', 'Lançamentos de um toque')}
     ${item('calendario', '📅', 'Calendário financeiro', 'O que entra e sai em cada dia')}
     ${item('fluxo', '🌊', 'Para onde foi meu dinheiro?', 'Do que entrou até cada categoria')}
     ${item('saude', '💯', 'Saúde financeira', `Nota ${healthScore().nota} de 100`)}
@@ -828,6 +834,7 @@ function txDetail(id) {
         ${t.barcode ? `<div class="det-row"><span class="muted">Código de barras / PIX</span><button class="btn sm ghost" data-copy>${icon('copy', 16)} Copiar</button></div>` : ''}
       </div>
       ${pend ? `<button class="btn ${t.type === 'income' ? 'ok' : 'primary'} block" data-pagar>${icon('check', 18)} ${t.type === 'income' ? 'Marcar como recebido' : 'Marcar como pago'}</button>` : ''}
+      ${!isT && !t.kind && !t.wallet ? `<button class="btn ghost block" data-favoritar>⭐ ${(db.d.favs || []).some((f) => f.desc === t.desc && f.type === t.type) ? 'Já está nos favoritos' : 'Salvar como favorito'}</button>` : ''}
       <div class="grid2 det-actions">
         <button class="btn ghost" data-editar>${icon('edit', 18)} Editar</button>
         <button class="btn danger-soft" data-excluir>${icon('close', 18)} Excluir</button>
@@ -838,6 +845,7 @@ function txDetail(id) {
       const t = db.tx(id);
       if (!t) return;
       if (e.target.closest('[data-editar]')) return t.wallet ? valeForm({}, id) : txForm({}, id);
+      if (e.target.closest('[data-favoritar]')) return favForm({ desc: t.desc || db.cat(t.catId)?.name || '', amount: t.amount, type: t.type, catId: t.catId, accountId: t.accountId, cardId: t.cardId || null });
       if (e.target.closest('[data-excluir]')) {
         if (await excluirLancamento(t)) close();
         return;
@@ -1232,7 +1240,9 @@ async function fab() {
     { label: 'Conta a pagar / boleto', icon: 'bill', value: 'bill' },
     { label: 'Transferência entre contas', icon: 'swap', value: 'transfer' },
     { label: 'Gasto no vale refeição/alimentação', icon: 'wallet', value: 'vale' },
+    { label: 'Importar fatura ou extrato', icon: 'down', value: 'import' },
   ] });
+  if (v === 'import') openImport();
   if (v === 'vale') valeForm({ wallet: st.vale, type: 'expense' });
   if (v === 'expense' || v === 'income' || v === 'transfer') txForm({ type: v });
   if (v === 'card') txForm({ type: 'expense', card: true });
@@ -1260,6 +1270,225 @@ async function dueDetail(d) {
       dialog({ title: 'Código', message: t.barcode, cancel: null });
     }
   }
+}
+
+// ---------------------------- Favoritos ----------------------------
+const favList = () => [...(db.d.favs || [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+function favStrip() {
+  const l = favList();
+  if (!l.length) return `<button class="fav-hint" data-act="fav-new">⭐ <span class="grow"><b>Favoritos de um toque</b><span class="muted small">Café, gasolina, mercado… lance com um toque</span></span>${icon('plus', 18)}</button>`;
+  return `<div class="fav-strip">${l.map((f) => {
+    const c = db.cat(f.catId);
+    return `<button class="fav-chip ${f.type}" data-fav="${f.id}" style="--c:${c?.color || '#94a3b8'}"><span class="fav-ic">${esc(f.icon || c?.icon || '⭐')}</span>
+      <span class="fav-txt"><b>${esc(f.desc)}</b><small>${f.amount ? (f.type === 'income' ? '+ ' : '') + money(f.amount) : 'informar valor'}</small></span></button>`;
+  }).join('')}<button class="fav-chip add" data-act="fav-new" aria-label="Novo favorito">${icon('plus', 20)}</button></div>`;
+}
+
+async function usarFav(id, chip) {
+  const f = db.fav(id);
+  if (!f) return;
+  let valor = f.amount;
+  if (!valor) {
+    const v = await dialog({ title: `${f.icon || db.cat(f.catId)?.icon || '⭐'} ${f.desc}`, message: 'Quanto foi?', input: true, type: 'text', placeholder: '0,00', ok: 'Lançar' });
+    if (v == null) return;
+    valor = parseMoney(v);
+    if (!(valor > 0)) return toast('Valor inválido');
+  }
+  chip?.classList.add('fired');
+  Haptics.impact({ style: ImpactStyle.Medium }).catch(() => {});
+  const t = db.launchFav(id, valor);
+  if (t) toast(`${f.desc} · ${brl(t.amount)} lançado`, { label: 'Desfazer', run: () => { db.deleteTx(t.id); toast('Desfeito'); } });
+}
+
+function favForm(fav = {}) {
+  const edit = !!fav.id;
+  let type = fav.type || 'expense';
+  const pays = () => [...db.accounts().map((a) => [`a:${a.id}`, `${a.icon || '🏦'} ${a.name}`]), ...db.d.cards.filter((c) => !c.archived).map((c) => [`c:${c.id}`, `💳 ${c.name}`])];
+  const atual = fav.cardId ? `c:${fav.cardId}` : `a:${fav.accountId || db.accounts()[0]?.id}`;
+  const p = simplePanel('fav-form', edit ? 'Editar favorito' : 'Novo favorito', () => `
+    <div class="seg full">${[['expense', 'Despesa'], ['income', 'Receita']].map(([v, l]) => `<button type="button" class="${type === v ? 'on' : ''}" data-ftype="${v}">${l}</button>`).join('')}</div>
+    <form class="card-box form fav-f">
+      <label class="fld"><span>Nome</span><input class="input" name="desc" maxlength="40" required placeholder="Ex.: Café, Gasolina, Almoço" value="${esc(fav.desc || '')}"></label>
+      <div class="fav-grid"><label class="fld"><span>Valor</span><div class="money-in"><span>R$</span><input name="amount" inputmode="decimal" placeholder="perguntar" value="${fav.amount ? brl(fav.amount).replace('R$', '').trim() : ''}"></div></label>
+        <label class="fld"><span>Ícone</span><input class="input" name="icon" maxlength="4" placeholder="${esc(db.cat(fav.catId)?.icon || '☕')}" value="${esc(fav.icon || '')}"></label></div>
+      <p class="muted small" style="margin:-6px 0 4px">Deixe o valor vazio para o app perguntar na hora (bom para gasolina e mercado).</p>
+      <label class="fld"><span>Categoria</span><select class="input" name="catId">${db.cats(type).map((c) => `<option value="${c.id}" ${c.id === fav.catId ? 'selected' : ''}>${c.icon} ${esc(c.name)}</option>`).join('')}</select></label>
+      <label class="fld"><span>${type === 'income' ? 'Recebe em' : 'Pagar com'}</span><select class="input" name="pay">${pays().filter(([v]) => type === 'expense' || v.startsWith('a:')).map(([v, l]) => `<option value="${v}" ${v === atual ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+      <button class="btn primary block" type="submit">${icon('check', 18)} Salvar favorito</button>
+      ${edit ? '<button class="btn danger-soft block" type="button" data-fdel>Excluir favorito</button>' : ''}
+    </form>`, {
+    onClick: async (e, draw, close) => {
+      const tb = e.target.closest('[data-ftype]');
+      if (tb) { guarda(); type = tb.dataset.ftype; fav.catId = null; return draw(); }
+      if (e.target.closest('[data-fdel]') && (await confirmDialog('Excluir favorito?', fav.desc || '', 'Excluir'))) { db.deleteFav(fav.id); close(); toast('Favorito excluído'); }
+    },
+  });
+  const guarda = () => {
+    const f = p.el.querySelector('form');
+    if (!f) return;
+    fav.desc = f.desc.value; fav.icon = f.icon.value; fav.catId = f.catId.value;
+    fav.amount = parseMoney(f.amount.value) || null;
+  };
+  p.el.addEventListener('submit', (e) => {
+    e.preventDefault();
+    guarda();
+    const f = e.target;
+    if (!fav.desc.trim()) return toast('Dê um nome ao favorito');
+    const [k, id] = f.pay.value.split(':');
+    db.saveFav({ ...(edit ? { id: fav.id } : {}), desc: fav.desc.trim(), icon: fav.icon.trim(), amount: fav.amount, type, catId: fav.catId, accountId: k === 'a' ? id : null, cardId: k === 'c' ? id : null });
+    toast(edit ? 'Favorito salvo' : 'Favorito criado ⭐ Toque nele no Início');
+    p.close();
+  });
+}
+
+function openFavs() {
+  simplePanel('favs', 'Favoritos', () => {
+    const l = favList();
+    return `<div class="info-box small"><span>⭐ Toque num favorito no Início para lançar na hora. Segure para editar.</span></div>
+      ${l.map((f, i) => { const c = db.cat(f.catId); const pg = f.cardId ? `💳 ${esc(db.card(f.cardId)?.name || '')}` : `${esc(db.acc(f.accountId)?.name || '')}`;
+        return `<div class="card-box fav-row"><span class="fav-ic" style="--c:${c?.color || '#94a3b8'}">${esc(f.icon || c?.icon || '⭐')}</span>
+        <button class="grow fav-row-main" data-fedit="${f.id}"><b>${esc(f.desc)}</b><span class="muted small">${f.amount ? money(f.amount) : 'pergunta o valor'} · ${esc(c?.name || '')} · ${pg}${f.uses ? ` · usado ${f.uses}x` : ''}</span></button>
+        <button class="icon-btn" data-fup="${f.id}" ${i === 0 ? 'disabled' : ''} aria-label="Subir">▲</button><button class="icon-btn" data-fdown="${f.id}" ${i === l.length - 1 ? 'disabled' : ''} aria-label="Descer">▼</button></div>`; }).join('')}
+      <button class="btn primary block" data-fnew>${icon('plus', 18)} Novo favorito</button>`;
+  }, {
+    onClick: (e) => {
+      const g = (a) => e.target.closest(`[${a}]`)?.getAttribute(a);
+      if (g('data-fedit')) return favForm({ ...db.fav(g('data-fedit')) });
+      if (g('data-fup')) return db.moveFav(g('data-fup'), -1);
+      if (g('data-fdown')) return db.moveFav(g('data-fdown'), 1);
+      if (e.target.closest('[data-fnew]')) favForm();
+    },
+  });
+}
+
+// ---------------------------- Importar fatura / extrato ----------------------------
+function openImport(destPadrao) {
+  const cards = db.d.cards.filter((c) => !c.archived);
+  let dest = destPadrao || (cards[0] ? `c:${cards[0].id}` : `a:${db.accounts()[0]?.id}`);
+  let rows = null, info = null, inv = null, erro = '', lendo = false, senha = null, arquivo = null;
+  const destObj = () => { const [k, id] = dest.split(':'); return k === 'c' ? { cardId: id } : { accountId: id }; };
+  const sel = () => rows.filter((r) => r.on);
+  const totais = () => {
+    const s = sel();
+    const sai = s.filter((r) => r.type === 'expense').reduce((a, r) => a + r.amount, 0), ent = s.filter((r) => r.type === 'income').reduce((a, r) => a + r.amount, 0);
+    return { n: s.length, sai, ent };
+  };
+  const pe = () => p.el;
+  const rodape = () => {
+    const b = pe().querySelector('[data-imp-go]');
+    if (!b) return;
+    const t = totais();
+    b.disabled = !t.n;
+    b.innerHTML = `${icon('check', 18)} Importar ${t.n}`;
+    pe().querySelector('.imp-tot').innerHTML = `${t.sai ? `<span class="expense">− ${money(t.sai)}</span>` : ''}${t.ent ? `<span class="income">+ ${money(t.ent)}</span>` : ''}`;
+  };
+  const invKeys = () => {
+    const c = db.card(destObj().cardId);
+    const base = db.currentInvoiceKey(c);
+    return [-3, -2, -1, 0, 1].map((d) => shiftMonth(base, d));
+  };
+  const montar = (r, kind) => {
+    rows = buildReview(r, destObj(), kind);
+    if (destObj().cardId) {
+      const c = db.card(destObj().cardId);
+      const maisRecente = r.map((x) => x.date).sort().pop();
+      // fatura: a que contém a compra mais recente (as parcelas antigas vão junto)
+      inv = maisRecente ? db.invoiceFor(c, maisRecente) : db.currentInvoiceKey(c);
+    }
+  };
+  const ler = async (file) => {
+    lendo = true; erro = ''; arquivo = file; draw();
+    try {
+      const r = await readFile(file, senha || undefined);
+      info = { nome: file.name, kind: r.kind };
+      if (!r.rows.length) erro = 'Não encontrei lançamentos neste arquivo. Se for PDF escaneado (foto), baixe o CSV ou OFX no app do banco.';
+      else { if (r.card === true && !dest.startsWith('c:') && cards[0]) dest = `c:${cards[0].id}`; montar(r.rows, r.kind); }
+    } catch (e) {
+      if (e?.name === 'PasswordException') { erro = senha ? 'Senha incorreta.' : 'Este PDF tem senha (geralmente os primeiros dígitos do CPF).'; senha = senha ?? ''; }
+      else erro = navigator.onLine === false && /pdf/i.test(file.name) ? 'Para ler PDF é preciso internet na primeira vez.' : 'Não consegui ler o arquivo: ' + (e?.message || e);
+    }
+    lendo = false; draw();
+  };
+  const cats = (type) => db.cats(type);
+  const linha = (r) => `<div class="imp-row ${r.on ? '' : 'off'}" data-row="${r.i}">
+      <label class="imp-chk"><input type="checkbox" data-f="on" ${r.on ? 'checked' : ''}></label>
+      <div class="imp-main">
+        <input class="imp-desc" data-f="desc" value="${esc(r.desc)}">
+        <div class="imp-meta"><input type="date" data-f="date" value="${r.date}"><select data-f="catId">${cats(r.type).map((c) => `<option value="${c.id}" ${c.id === r.catId ? 'selected' : ''}>${c.icon} ${esc(c.name)}</option>`).join('')}</select>
+          ${r.skip ? `<span class="imp-tag">${esc(r.skip)}</span>` : ''}</div>
+      </div>
+      <button class="imp-val ${r.type}" data-f="type" title="Trocar entre despesa e receita">${r.type === 'income' ? '+' : '−'} ${money(r.amount)}</button>
+    </div>`;
+  const p = simplePanel('import', 'Importar fatura ou extrato', () => {
+    const opts = [...cards.map((c) => [`c:${c.id}`, `💳 Cartão ${c.name}`]), ...db.accounts().map((a) => [`a:${a.id}`, `${a.icon || '🏦'} ${a.name} (extrato)`])];
+    const topo = `<label class="fld"><span>Para onde vão os lançamentos?</span><select class="input" data-dest>${opts.map(([v, l]) => `<option value="${v}" ${v === dest ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
+    if (!rows) return `<section class="card-box form">${topo}
+        <label class="imp-drop ${lendo ? 'lendo' : ''}"><input type="file" accept=".pdf,.csv,.ofx,.txt,application/pdf,text/csv" data-file hidden>
+          <span class="imp-drop-ic">${lendo ? '⏳' : '📄'}</span><b>${lendo ? 'Lendo o arquivo…' : 'Escolher arquivo'}</b><span class="muted small">PDF da fatura, CSV ou OFX baixado do app do banco</span></label>
+        ${senha !== null ? `<div class="row" style="gap:8px"><input class="input grow" type="password" data-senha placeholder="Senha do PDF" value="${esc(senha)}"><button class="btn primary" data-reler>Abrir</button></div>` : ''}
+        ${erro ? `<div class="info-box small err"><span>⚠️ ${esc(erro)}</span></div>` : ''}
+        <details class="imp-colar"><summary class="small">Ou cole o texto da fatura</summary><textarea class="input" rows="5" data-texto placeholder="05 NOV  Padaria Pão Quente  R$ 23,90"></textarea><button class="btn ghost block" data-ler-texto>Ler texto</button></details>
+      </section>
+      <div class="info-box small"><span>💡 Funciona com faturas do Nubank, Itaú, Inter, C6, Santander, Bradesco e outros. O app lê <b>data, descrição e valor</b>, sugere a categoria e marca o que já foi lançado para não duplicar. Você revisa tudo antes de importar.</span></div>`;
+    const t = totais();
+    return `<section class="card-box form imp-head">${topo}
+        ${inv ? `<label class="fld"><span>Lançar na fatura de</span><select class="input" data-inv>${invKeys().concat(invKeys().includes(inv) ? [] : [inv]).sort().map((k) => `<option value="${k}" ${k === inv ? 'selected' : ''}>${monthLabel(k)} (vence ${brShort(db.invoiceDue(db.card(destObj().cardId), k))})</option>`).join('')}</select></label>` : ''}
+        <div class="row small imp-sum"><span class="grow">📄 ${esc(info?.nome || 'texto colado')} · <b>${rows.length}</b> encontrados${rows.some((r) => r.skip === 'já lançado') ? ` · ${rows.filter((r) => r.skip === 'já lançado').length} já lançados` : ''}</span><button class="link" data-todos>${rows.every((r) => r.on) ? 'Desmarcar todos' : 'Marcar todos'}</button></div>
+      </section>
+      <div class="imp-list">${rows.map(linha).join('')}</div>
+      <div class="imp-foot"><span class="imp-tot">${t.sai ? `<span class="expense">− ${money(t.sai)}</span>` : ''}${t.ent ? `<span class="income">+ ${money(t.ent)}</span>` : ''}</span><button class="btn ghost" data-outro>Trocar</button><button class="btn primary" data-imp-go ${t.n ? '' : 'disabled'}>${icon('check', 18)} Importar ${t.n}</button></div>`;
+  }, {
+    onClick: async (e, _d, close) => {
+      if (e.target.closest('[data-reler]')) { senha = pe().querySelector('[data-senha]').value; return arquivo && ler(arquivo); }
+      if (e.target.closest('[data-ler-texto]')) {
+        const txt = pe().querySelector('[data-texto]').value;
+        const r = parseLines(txt.split(/\r?\n/));
+        if (!r.length) { erro = 'Não encontrei lançamentos no texto. Cada linha precisa ter data, descrição e valor.'; return draw(); }
+        info = { nome: 'texto colado', kind: 'texto' }; erro = ''; montar(r, 'texto'); return draw();
+      }
+      if (e.target.closest('[data-outro]')) { rows = null; info = null; senha = null; erro = ''; return draw(); }
+      if (e.target.closest('[data-todos]')) { const v = !rows.every((r) => r.on); rows.forEach((r) => (r.on = v)); return draw(); }
+      const tp = e.target.closest('[data-f="type"]');
+      if (tp) {
+        const r = rows[+tp.closest('[data-row]').dataset.row];
+        r.type = r.type === 'income' ? 'expense' : 'income';
+        esquecerMemoria();
+        r.catId = guessCat(r.desc, r.type);
+        return draw();
+      }
+      if (e.target.closest('[data-imp-go]')) {
+        const s = sel();
+        if (!s.length) return;
+        const ids = db.importTxs(s, destObj(), inv);
+        esquecerMemoria();
+        close();
+        const d = destObj();
+        if (d.cardId) { st.tab = 'cards'; render(); openCard(d.cardId, inv); } else { st.tab = 'txs'; render(); }
+        toast(`${ids.length} lançamento${ids.length === 1 ? '' : 's'} importado${ids.length === 1 ? '' : 's'} ✓`, { label: 'Desfazer', run: () => { db.removeTxs(ids); toast('Importação desfeita'); } });
+      }
+    },
+  });
+  const draw = () => { p.draw(); rodape(); };
+  rodape();
+  p.el.addEventListener('change', (e) => {
+    if (e.target.matches('[data-file]') && e.target.files[0]) { senha = null; return ler(e.target.files[0]); }
+    if (e.target.matches('[data-dest]')) {
+      const antes = rows ? rows.map((r) => ({ date: r.date, desc: r.desc, value: r.type === 'income' ? r.amount : -r.amount })) : null;
+      dest = e.target.value;
+      inv = null;
+      if (antes) montar(dest.startsWith('c:') ? antes.map((x) => ({ ...x, value: -x.value })) : antes, info?.kind);
+      return draw();
+    }
+    if (e.target.matches('[data-inv]')) { inv = e.target.value; return; }
+    const rowEl = e.target.closest('[data-row]');
+    if (!rowEl) return;
+    const r = rows[+rowEl.dataset.row];
+    const f = e.target.dataset.f;
+    if (f === 'on') { r.on = e.target.checked; rowEl.classList.toggle('off', !r.on); }
+    else if (f) r[f] = e.target.value;
+    rodape();
+  });
+  p.el.addEventListener('input', (e) => { const rowEl = e.target.closest('[data-row]'); if (rowEl && e.target.dataset.f === 'desc') rows[+rowEl.dataset.row].desc = e.target.value; });
 }
 
 // ---------------------------- Calendário / fluxo / saúde / simulador ----------------------------
@@ -1366,10 +1595,25 @@ function openSimulator() {
 }
 
 function openMore(v) {
-  ({ calendario: openCalendar, fluxo: openFlow, saude: openHealth, simulador: openSimulator, analise: () => openAnalysis(), vale: () => openVale(), loans: () => openDebts(false), fin: () => openDebts(true), budgets: openBudgets, goals: openGoals, accounts: openAccounts, categories: openCategories, reports: openReports, settings: openSettings })[v]?.();
+  ({ importar: () => openImport(), favoritos: openFavs, calendario: openCalendar, fluxo: openFlow, saude: openHealth, simulador: openSimulator, analise: () => openAnalysis(), vale: () => openVale(), loans: () => openDebts(false), fin: () => openDebts(true), budgets: openBudgets, goals: openGoals, accounts: openAccounts, categories: openCategories, reports: openReports, settings: openSettings })[v]?.();
 }
 
+// favoritos: toque lança, segurar edita
+let favSegurou = false, favTimer = null;
+$app.addEventListener('pointerdown', (e) => {
+  const fv = e.target.closest('[data-fav]');
+  if (!fv) return;
+  favSegurou = false;
+  clearTimeout(favTimer);
+  favTimer = setTimeout(() => { favSegurou = true; Haptics.impact({ style: ImpactStyle.Light }).catch(() => {}); favForm({ ...db.fav(fv.dataset.fav) }); }, 550);
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => $app.addEventListener(ev, () => clearTimeout(favTimer), true));
+$app.addEventListener('scroll', () => clearTimeout(favTimer), true);
+$app.addEventListener('contextmenu', (e) => { if (e.target.closest('[data-fav]')) e.preventDefault(); });
+
 $app.addEventListener('click', async (e) => {
+  const fv = e.target.closest('[data-fav]');
+  if (fv) { if (favSegurou) { favSegurou = false; return; } return usarFav(fv.dataset.fav, fv); }
   const t = e.target.closest('[data-tab],[data-act],[data-tx],[data-due],[data-pay],[data-card],[data-txf],[data-side],[data-report]');
   if (!t) return;
   const d = t.dataset;
@@ -1391,6 +1635,7 @@ $app.addEventListener('click', async (e) => {
     case 'go-dues': st.tab = 'dues'; st.dueSide = 'pagar'; render(); break;
     case 'new-bill': txForm({ type: st.dueSide === 'pagar' ? 'expense' : 'income', bill: true }); break;
     case 'new-card': cardForm(); break;
+    case 'fav-new': favForm(); break;
     case 'card-buy': txForm({ type: 'expense', card: true }); break;
     case 'open': openMore(d.v); break;
     case 'list-type': openTxType(d.v); break;

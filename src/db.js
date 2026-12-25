@@ -34,13 +34,14 @@ function seed() {
     budgets: {},
     budgetsU: 0,
     goals: [],
+    favs: [], // lançamentos favoritos (um toque)
     deleted: {}, // id -> quando foi apagado (para a sincronização)
     meta: { touched: false },
     settings: { theme: 'system', reminderDays: 1, reminderHour: 9, hideValues: false, widgetHide: false, pin: null },
   };
 }
 
-export const SYNC_COLLS = ['accounts', 'categories', 'txs', 'cards', 'debts', 'goals'];
+export const SYNC_COLLS = ['accounts', 'categories', 'txs', 'cards', 'debts', 'goals', 'favs'];
 
 class DB {
   constructor() {
@@ -153,6 +154,7 @@ class DB {
   card(id) { return this.d.cards.find((c) => c.id === id); }
   debt(id) { return this.d.debts.find((x) => x.id === id); }
   goal(id) { return this.d.goals.find((x) => x.id === id); }
+  fav(id) { return (this.d.favs || []).find((x) => x.id === id); }
   tx(id) { return this.d.txs.find((t) => t.id === id); }
   cats(type) { return this.d.categories.filter((c) => c.type === type && !c.archived).sort((a, b) => a.name.localeCompare(b.name)); }
   catByName(type, name) { return this.d.categories.find((c) => c.type === type && c.name === name); }
@@ -571,6 +573,58 @@ class DB {
   goalSaved(g) {
     return r2(g.moves.reduce((s, m) => s + m.amount, 0));
   }
+  // ---------------- favoritos ----------------
+  saveFav(f) {
+    this.d.favs = this.d.favs || [];
+    if (f.id && this.fav(f.id)) Object.assign(this.fav(f.id), f);
+    else this.d.favs.push({ ...f, id: uid(), order: this.d.favs.length, createdAt: Date.now() });
+    this.commit();
+  }
+  deleteFav(id) {
+    this.d.favs = (this.d.favs || []).filter((x) => x.id !== id);
+    this.commit();
+  }
+  moveFav(id, dir) {
+    const l = [...(this.d.favs || [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    const i = l.findIndex((x) => x.id === id), j = i + dir;
+    if (i < 0 || j < 0 || j >= l.length) return;
+    [l[i], l[j]] = [l[j], l[i]];
+    l.forEach((x, k) => (x.order = k));
+    this.commit();
+  }
+  /** lança o favorito hoje; devolve o lançamento criado */
+  launchFav(id, amount) {
+    const f = this.fav(id);
+    if (!f) return null;
+    const base = { type: f.type, amount: r2(amount ?? f.amount), date: today(), desc: f.desc, catId: f.catId, paid: true, notes: '' };
+    if (f.cardId && this.card(f.cardId)) base.cardId = f.cardId;
+    else base.accountId = this.acc(f.accountId) ? f.accountId : this.accounts()[0]?.id;
+    f.uses = (f.uses || 0) + 1;
+    return this.addTx(base)[0];
+  }
+
+  // ---------------- importação de fatura / extrato ----------------
+  importTxs(items, dest, invoiceKey) {
+    const card = dest.cardId ? this.card(dest.cardId) : null;
+    const now = Date.now();
+    const ids = [];
+    for (const it of items) {
+      const t = { id: uid(), type: it.type, amount: r2(it.amount), date: it.date, desc: it.desc, catId: it.catId, paid: true, paidDate: it.date, group: null, inst: null, notes: '', imported: true, createdAt: now };
+      if (it.fitid) t.fitid = it.fitid;
+      if (card) { t.cardId = card.id; t.invoice = invoiceKey || this.invoiceFor(card, it.date); }
+      else t.accountId = dest.accountId;
+      this.d.txs.push(t);
+      ids.push(t.id);
+    }
+    this.commit();
+    return ids;
+  }
+  removeTxs(ids) {
+    const s = new Set(ids);
+    this.d.txs = this.d.txs.filter((t) => !s.has(t.id));
+    this.commit();
+  }
+
   deleteGoal(id) {
     const g = this.goal(id);
     const ids = new Set(g.moves.map((m) => m.txId).filter(Boolean));

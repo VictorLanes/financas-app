@@ -28,7 +28,7 @@ export function initMotion() {
       s.w.classList.add('dragging');
     }
     let d = dx;
-    if (d > 0 && s.w.dataset.pay !== '1') d = Math.min(d, 40) * 0.4; // não dá para pagar: só resiste
+    if (d > 0 && s.w.dataset.podepagar !== '1') d = Math.min(d, 40) * 0.4; // não dá para pagar: só resiste
     s.dx = d;
     s.row.style.transform = `translateX(${d}px)`;
     s.w.dataset.dir = d > 0 ? 'pay' : 'del';
@@ -47,7 +47,7 @@ export function initMotion() {
     const id = w.dataset.sw;
     const t = db.tx(id);
     const limpa = () => setTimeout(() => { w.classList.remove('dragging', 'armed'); row.style.transition = ''; }, 300);
-    if (dx >= TH && w.dataset.pay === '1' && t) {
+    if (dx >= TH && w.dataset.podepagar === '1' && t) {
       row.style.transform = 'translateX(0)';
       limpa();
       const pago = !t.paid;
